@@ -1,0 +1,29 @@
+# Dataset archives & extracted heavy data (do not push >100MB files to GitHub)
+dataset/*.zip
+dataset/_archive/
+dataset/train/
+dataset/calib/
+dataset/eval/
+dataset/pilot/
+dataset/bdd_remaining_det/
+dataset/labels/
+kaggle_upload/
+dataset/bdd100k/
+dataset/bdd100k_labels_release/
+dataset/bdd100k_seg/
+
+# Training outputs, checkpoints & working directories
+*_work/
+checkpoints*/
+runs*/
+*.pt
+*.pth
+!kaggle/*.ipynb
+!kaggle/**/*.ipynb
+
+# Python & Jupyter cache
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
