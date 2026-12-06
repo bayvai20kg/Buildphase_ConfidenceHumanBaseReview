@@ -1,10 +1,19 @@
 # Dataset archives & extracted heavy data (do not push >100MB files to GitHub)
 dataset/*.zip
 dataset/_archive/
-dataset/train/
-dataset/calib/
-dataset/eval/
-dataset/pilot/
+dataset/train/*
+!dataset/train/labels/
+dataset/train/labels/*
+!dataset/train/labels/*.json
+
+dataset/calib/*
+!dataset/calib/annotations_bdd10.json
+
+dataset/eval/*
+!dataset/eval/annotations_bdd10.json
+
+dataset/pilot/*
+!dataset/pilot/annotations_bdd10.json
 dataset/bdd_remaining_det/
 dataset/labels/
 kaggle_upload/
@@ -18,6 +27,8 @@ checkpoints*/
 runs*/
 *.pt
 *.pth
+!models/**/*.pt
+models/raw_weight/sam3.pt
 !kaggle/*.ipynb
 !kaggle/**/*.ipynb
 
