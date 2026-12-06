@@ -69,8 +69,8 @@
     "leakage_ci95_upper_ceiling_pct": 3.0,
     "safety_loop_tau_multiplier": 0.85
   },
-  "policy_version": "v1_density_normalized_final",
-  "density_normalization_alpha": 0.6,
+  "policy_version": "final_expected_error_sum_5flags",
+  "density_normalization_alpha": 0.0,
   "formula_policy_c_v1": "(sum(1 - p_cal) + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare) / (max(1, |H|) ** 0.60)",
   "cutoffs_v1_from_calib": {
     "0.3": {
@@ -122,6 +122,63 @@
         "loc_err": 1540,
         "fp_err": 3311,
         "fn_err": 1162
+      }
+    }
+  },
+  "formula_policy_c_final": "sum(1 - p_cal) + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare",
+  "kitti_scope": "Strictly 5 shared classes {0:person, 1:rider, 2:car, 4:truck, 9:train} for BOTH scoring and evaluation",
+  "cutoffs_final_from_calib": {
+    "0.3": {
+      "A_raw_conf": 10.5802,
+      "B_platt_only": 6.0807,
+      "C_platt_5flags": 10.9778
+    },
+    "0.4": {
+      "A_raw_conf": 9.1582,
+      "B_platt_only": 5.2558,
+      "C_platt_5flags": 9.4553
+    },
+    "0.5": {
+      "A_raw_conf": 7.9075,
+      "B_platt_only": 4.4573,
+      "C_platt_5flags": 8.036
+    }
+  },
+  "default_operating_point_final": {
+    "target_review_budget": 0.4,
+    "tau_risk_star_policy_c": 9.4553,
+    "eval_bdd_exact_40pct": {
+      "review_imgs": 2600,
+      "auto_imgs": 3900,
+      "total_imgs": 6500,
+      "workload_reduction_pct": 60.0,
+      "error_recall_pct": 58.31,
+      "final_dataset_leakage_pct": 19.91,
+      "auto_accept_error_rate_pct": 46.32,
+      "auto_accept_precision_pct": 78.28,
+      "auto_accept_recall_pct": 64.34,
+      "leaked_breakdown": {
+        "wrong_cls": 1614,
+        "loc_err": 5772,
+        "fp_err": 4808,
+        "fn_err": 19444
+      }
+    },
+    "eval_kitti_5shared_exact_40pct": {
+      "review_imgs": 600,
+      "auto_imgs": 900,
+      "total_imgs": 1500,
+      "workload_reduction_pct": 60.0,
+      "error_recall_pct": 64.03,
+      "final_dataset_leakage_pct": 34.02,
+      "auto_accept_error_rate_pct": 68.5,
+      "auto_accept_precision_pct": 58.07,
+      "auto_accept_recall_pct": 73.67,
+      "leaked_breakdown": {
+        "wrong_cls": 191,
+        "loc_err": 760,
+        "fp_err": 1714,
+        "fn_err": 767
       }
     }
   }
