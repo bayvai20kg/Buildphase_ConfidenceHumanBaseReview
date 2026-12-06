@@ -1,19 +1,19 @@
 # M29: Confidence-Based Human Review (BDD100K & KITTI)
 
-> **Chủ đề:** AI-assisted Annotation (Mức độ Nâng cao — Focus **Object Detection / BBox 10 class**)  
-> **Mục tiêu cốt lõi:** Thay vì bắt reviewer kiểm tra thủ công 100% dữ liệu, hệ thống dùng mô hình tiền gán nhãn **`YOLOv11l` (Stage 3 Box Refinement, `1280px`)** kết hợp **Hiệu chỉnh Độ tin cậy (Platt Scaling: $T^*, b^*$)** và **Chính sách Đánh giá Rủi ro 5 Cờ (`5-Flag Risk Scoring`)** để tự động chấp nhận (*Auto-Accept*) các ảnh an toàn, đẩy các ảnh rủi ro cao vào **Hàng đợi Review CVAT kèm thẻ lý do**, đồng thời kiểm soát chặt tỷ lệ lỗi lọt (*Leakage Rate*) qua **5% Production Spot-check Audit**.
+> **Chủ đề:** AI-Assisted Annotation (Mức độ Nâng cao — Focus **Object Detection / 2D BBox 10 class**)  
+> **Mục tiêu cốt lõi:** Thay vì bắt reviewer kiểm tra thủ công 100% dữ liệu, hệ thống dùng mô hình tiền gán nhãn **`YOLOv11l` (Stage 3 Box Refinement, `1280px`)** kết hợp **Hiệu chỉnh Độ tin cậy (Platt Scaling: `T*=0.7059, b*=+0.9618`)** và **Chính sách Đánh giá Rủi ro 5 Cờ chuẩn hóa mật độ (`Policy v1`, $\alpha = 0.60$)** để tự động chấp nhận (*Auto-Accept*) các ảnh an toàn, đẩy các ảnh rủi ro cao vào **Hàng đợi Review CVAT kèm thẻ lý do**, đồng thời kiểm soát tỷ lệ lỗi lọt (*Leakage Rate*) qua **5% Production Spot-check Audit (Wald CI 95%)**.
 
 ---
 
 ## 1. Tổng quan bài toán & Góp ý chuyên môn
 
-* **Đầu vào:** Tập dữ liệu giao thông **BDD100K** (10 class) và tập kiểm chứng **Domain Shift (KITTI)** được quy đổi về chung hệ 10 class qua [kaggle/bdd.yaml](kaggle/bdd.yaml) *(KITTI tuyệt đối không dùng để train)*.
-* **Đầu ra bắt buộc:**
-  1. **Confidence Calibration:** Hiệu chỉnh xác suất trên tập `CALIB (4,000 BDD)` — **Platt Scaling** hạ **ECE** từ `0.1756` xuống **`0.0055`** (giảm **96.9%**).
-  2. **Review Policy & Guideline:** Chính sách 5 cờ rủi ro ([calib/review_policy_config.json](calib/review_policy_config.json)) kèm hướng dẫn gán nhãn/review trên CVAT ([workflow/review_guideline.md](workflow/review_guideline.md)).
-  3. **Review Queue:** Hàng đợi ảnh cần duyệt (sắp xếp theo `risk_score`, kèm thẻ lý do `flags` cho CVAT).
-  4. **Benchmark (`A / B / C`) & Pilot Estimator:** Đo **Error Recall @ % review**, **Workload Reduction**, **Leakage Rate (4 loại lỗi)** trên `EVAL` (tách riêng BDD & KITTI), **Pilot người thật trên CVAT (`phút công`, `số người`, `MAPE`)**, và **Production 5% Audit (CI 95%)**.
-* **Điều chỉnh theo góp ý Mentor:** Tập trung hoàn toàn vào **Bounding Box (`bbox`)**, tách rạch ròi 4 tập độc lập **`train` / `calib` / `eval` / `pilot`** (`0% overlap`), hiệu chỉnh Confidence trước khi áp Review Policy, và so sánh **3 chính sách A / B / C** ([workflow/mentor.webp](workflow/mentor.webp), [workflow/work_flow.md](workflow/work_flow.md)).
+* **Đầu vào:** Tập dữ liệu giao thông **BDD100K** (10 class) và tập kiểm chứng **Cross-Domain Shift (KITTI)** được quy đổi về chung hệ 10 class qua [kaggle/bdd.yaml](kaggle/bdd.yaml) *(KITTI tuyệt đối không dùng để train)*.
+* **Đầu ra chính đã hoàn thiện & khóa cứng:**
+  1. **Confidence Calibration (O3 PASS):** Fit **Platt Scaling** trên `CALIB (4,000 BDD)` giảm **ECE** từ `0.1756` $\to$ **`0.0055`** (`-96.9%`); kiểm chứng độc lập trên `EVAL-BDD (6,500 ảnh)` giảm `0.1761` $\to$ **`0.0046`** (`-97.4%`).
+  2. **Review Policy `v1` & CVAT Guideline:** Bộ tham số khóa cứng `v1_density_normalized_final` ([results/calib/review_policy_config.json](results/calib/review_policy_config.json)) kèm quy chuẩn gán nhãn 10 class & thao tác 5 cờ trên CVAT ([workflow/review_guideline.md](workflow/review_guideline.md)).
+  3. **Benchmark Offline trên `EVAL (8,000 ảnh)` (`v0 -> v1` + Ablation + Visual Check):** Báo cáo đầy đủ tại [results/eval/eval_summary.md](results/eval/eval_summary.md) và 5 ảnh trực quan đối chiếu GT vs Pre-label tại [results/eval/v1_density_norm/visual_rejected/](results/eval/v1_density_norm/visual_rejected/).
+  4. **Hold-out `PILOT (8,000 ảnh)` & CVAT Estimator Toolkit:** Sẵn sàng chạy 1 lần qua [kaggle/5_pilot.ipynb](kaggle/5_pilot.ipynb) và [scripts/build_pilot_estimator.py](scripts/build_pilot_estimator.py).
+  5. **Báo cáo kỹ thuật LaTeX đầy đủ (Overleaf-ready):** [docs/m29_full_technical_report.tex](docs/m29_full_technical_report.tex).
 
 ---
 
@@ -21,28 +21,29 @@
 
 ```mermaid
 flowchart TD
-    A["1. Chuẩn bị 22,000 ảnh (Focus BBox 10 class)<br/>• Train: 2k BDD (1,800 AL Pool + 200 Val)<br/>• CALIB: 4k BDD | EVAL: 8k | PILOT: 8k<br/>(6.5k BDD + 1.5k KITTI mỗi tập; KHÔNG train KITTI)"] --> B["2. Pre-label Model: YOLOv11l Finetuned<br/>640px AL 4 vòng -> 1280px Stage 2 -> Stage 3 Box Refine<br/>(Đối chứng kiến trúc: YOLOv12l)"]
+    A["1. Chuẩn bị 22,000 ảnh (Focus 2D BBox 10 class)<br/>• Train: 2k BDD (1,800 AL Pool + 200 Val)<br/>• CALIB: 4k BDD | EVAL: 8k | PILOT: 8k<br/>(6.5k BDD + 1.5k KITTI mỗi tập; KHÔNG train KITTI)"] --> B["2. Pre-label Model: YOLOv11l Finetuned<br/>640px AL 4 vòng -> 1280px Stage 2 -> Stage 3 Box Refine<br/>(Đối chứng kiến trúc: YOLOv12l)"]
 
-    B --> C["3. Calibration trên CALIB (4k BDD)<br/>Temperature Scaling vs Platt Scaling (T*=0.7059, b*=+0.9618)<br/>ECE: 0.1756 -> 0.0055 (-96.9%)"]
+    B --> C["3. Platt Calibration trên CALIB (4k BDD)<br/>T_star = 0.7059, b_star = +0.9618<br/>ECE: 0.1756 -> 0.0055 (CALIB) | 0.1761 -> 0.0046 (EVAL-BDD)"]
 
-    C --> D{"4. 5-Flag Risk Policy<br/>risk_score >= τ_risk* (mặc định 9.46 @ 40% Review)"}
+    C --> D{"4. Policy v1 (5-Flag Density-Normalized)<br/>alpha = 0.60 | tau_C = 1.4893 (@ 40% Budget)"}
 
-    D -->|Rủi ro cao / Có cờ| E["Hàng đợi Review CVAT<br/>(kèm thẻ lý do flags & risk_score)"]
-    D -->|Rủi ro thấp| F["Tự chấp nhận<br/>(Auto-Accept — Giảm 60% Workload)"]
+    D -->|"risk_score >= 1.4893"| E["Hàng đợi Review CVAT<br/>(kèm thẻ lý do flags & risk_score)"]
+    D -->|"risk_score < 1.4893"| F["Tự chấp nhận<br/>(Auto-Accept)"]
 
-    E --> G["5. Benchmark Offline — EVAL (8k, có GT)<br/>So 3 chính sách A / B / C (tách BDD & KITTI)<br/>Error Recall · Workload Red · Leakage 4 lỗi"]
+    E --> G["5. Benchmark & Tinh chỉnh trên EVAL (8k, có GT)<br/>So 3 chính sách A / B / C (BDD & KITTI)<br/>Nâng cấp v0 (SUM) -> v1 (alpha=0.60) -> Khóa Policy final"]
     F --> G
+    G -. "Tinh chỉnh Policy v0 -> v1 (chỉ trên EVAL)" .-> D
 
-    E -.-> H["6. Pilot người thật trên CVAT (PILOT 8k)<br/>Log giây/ảnh -> Estimator (phút công, số người, MAPE)"]
-    F -. "Production: lấy mẫu 5%" .-> I["Spot-check Audit (CI 95%)<br/>Vượt trần > 3% -> Hạ τ_risk* (x0.85)"]
+    E -. "PILOT Hold-out (khóa cứng v1)" .-> H["6. Pilot người thật trên CVAT (10-100 ảnh)<br/>Log giây/ảnh -> Estimator (phút công, số người, MAPE)"]
+    F -. "Production: lấy mẫu 5%" .-> I["Spot-check Audit (Wald CI 95%)<br/>Vượt trần -> Hạ tau_risk (x0.85)"]
     I -. "Safety Feedback Loop" .-> D
 ```
 
-### Vai trò của 4 tập dữ liệu (đã kiểm chứng `OVERLAP = 0`, `bad_boxes = 0` qua [scripts/verify_dataset.py](scripts/verify_dataset.py)):
-1. **`train/` (2,000 ảnh BDD100K — 36,092 boxes):** `1,400 train + 400 test` (AL Pool từ 10% Seed = `180` → `540` → `1,080` → `1,800` ảnh) + `200 val`.
-2. **`calib/` (4,000 ảnh BDD100K — 96,973 boxes):** Fit **Platt Scaling (`T*, b*`)**, đo **ECE**, vẽ Reliability Diagram và khóa ngưỡng **`τ_risk*`**.
-3. **`eval/` (6,500 BDD + 1,500 KITTI — 169,004 boxes):** Benchmark khách quan **3 chính sách A / B / C**, tách riêng BDD (in-domain) và KITTI (cross-domain shift, đối chiếu 5 class chung).
-4. **`pilot/` (6,500 BDD + 1,500 KITTI — 168,434 boxes):** Xuất `review_queue_pilot.json` cho Pilot người thật trên CVAT + **5% Audit CI 95%** + **Safety Feedback Loop**.
+### Vai trò của 4 tập dữ liệu (`OVERLAP = 0`, `bad_boxes = 0` qua [scripts/verify_dataset.py](scripts/verify_dataset.py)):
+1. **`train/` (2,000 ảnh BDD100K — 36,092 boxes):** `1,400 train + 400 test` (AL Pool: `180 -> 540 -> 1,080 -> 1,800` ảnh) + `200 val`.
+2. **`calib/` (4,000 ảnh BDD100K — 96,973 boxes):** Fit **Platt Scaling (`T*, b*`)**, đo **ECE**, vẽ Reliability Diagram và khóa phân vị ngưỡng cắt `CUTOFFS_V1`.
+3. **`eval/` (6,500 BDD + 1,500 KITTI — 169,004 boxes):** Kiểm chứng **O3**, benchmark **A / B / C**, chẩn đoán *Density Bias*, chạy **Ablation Study** để nâng cấp **`Policy v0 -> v1`** ($\alpha = 0.60$).
+4. **`pilot/` (6,500 BDD + 1,500 KITTI — 168,434 boxes):** Tập **Hold-out** khóa cứng `Policy v1` để báo cáo nghiệm thu cuối, xuất `cvat_pilot_sample_100_coco.json` cho Pilot bấm giờ người thật trên CVAT + **5% Audit CI 95%**.
 
 ---
 
@@ -55,25 +56,36 @@ flowchart TD
 | `YOLOv12l` — Round 3 (đối chứng) | 640 | 0.630 | 0.455 | 0.479 | 0.272 | Tốt ở `motor` (`0.424`) |
 | `YOLOv11l` — Round 3 (AL 4 vòng) | 640 | 0.665 | 0.451 | 0.490 | 0.277 | Nhỉnh hơn `YOLOv12l` cùng 640px |
 | `YOLOv11l` — Stage 2 Finetune | 1280 | 0.668 | 0.492 | **0.520** | 0.295 | Tăng mạnh vật thể nhỏ (`car`, `person`, đèn/biển) |
-| **`YOLOv11l` — Stage 3 Box Refine (TTA)** | **1280** | **0.635** | **0.501** | **0.511** | **0.2981** | **Model chốt chính thức:** `truck` tăng `0.437 → 0.565`, box khít & sạch FP hơn ([models/visual/](models/visual/)) |
+| **`YOLOv11l` — Stage 3 Box Refine (TTA)** | **1280** | **0.635** | **0.501** | **0.511** | **0.2981** | **Model chốt:** `truck` hồi phục `0.437 -> 0.565`, box khít & sạch FP ([models/visual/](models/visual/)) |
 
-### B. Confidence Calibration trên `CALIB` (4,000 ảnh BDD, 80,923 boxes `conf >= 0.25`)
+### B. Confidence Calibration (`CALIB` 4,000 BDD & Kiểm chứng độc lập O3 trên `EVAL-BDD` 6,500 ảnh)
 
-| Phương pháp | Tham số | ECE | Mức giảm ECE |
+| Tập / Phương pháp | Tham số | ECE | Mức giảm ECE |
 |---|---|---:|---:|
-| Raw Confidence (Chưa hiệu chỉnh) | — | `0.1756` | Baseline *(Underconfident)* |
-| Temperature Scaling (1 tham số) | `T* = 0.6647` | `0.1539` | `-12.4%` |
-| **Platt Scaling (2 tham số — Chọn)** | **`T* = 0.7059`, `b* = +0.9618`** | **`0.0055`** | **`-96.9%`** |
+| `CALIB` — Raw Confidence | — | `0.1756` | Baseline *(Underconfident)* |
+| `CALIB` — Temperature Scaling (1 tham số) | `T* = 0.6647` | `0.1539` | `-12.4%` |
+| **`CALIB` — Platt Scaling (2 tham số — Chọn)** | **`T* = 0.7059`, `b* = +0.9618`** | **`0.0055`** | **`-96.9%`** |
+| **`EVAL-BDD` — Kiểm chứng O3 (không fit lại)** | **Khóa `(0.7059, +0.9618)`** | **`0.1761 -> 0.0046`** | **`-97.4%` (ĐẠT O3)** |
 
-![Reliability Diagram](calib/reliability_diagram_platt.png)
+![Reliability Diagram](results/calib/reliability_diagram_platt.png)
 
-### C. Chính sách 5-Flag Risk Scoring & Benchmark sơ bộ trên `CALIB` ([calib/review_policy_config.json](calib/review_policy_config.json))
+### C. Kết quả Benchmark `EVAL` (8,000 ảnh): Nâng cấp `Policy v0` $\to$ `Policy v1` ($\alpha = 0.60$)
 
-| Ngân sách Review (Giảm Workload) | `A: Raw Conf` (`Error Recall`) | `B: Platt Only` (`Error Recall`) | **`C: Platt + 5 Flags` (`Error Recall`)** | Ngưỡng khóa `τ_risk*` |
-|---|---:|---:|---:|---:|
-| 30% Review (Giảm **70%**) | 45.8% | 46.0% | **47.4%** | `10.98` |
-| **40% Review (Giảm 60%)** *(Mặc định)* | 57.7% | 57.8% | **59.3%** | **`9.46`** |
-| 50% Review (Giảm **50%**) | 68.3% | 68.6% | **69.9%** | `8.04` |
+Công thức **`Policy v1` (Chính sách C — khóa cứng tại $\tau_C^* = 1.4893$ @ Budget 40%)**:
+
+$$S_C^{(v1)}(x) = \frac{\sum_{i \in H}(1 - p_{\text{cal},i}) + 0.35\,n_{\text{low}} + 0.30\,n_{\text{tiny}} + 0.50\,n_{\text{overlap}} + 0.40\,n_{\text{rare}}}{\max(1, |H|)^{0.60}}$$
+
+| Domain | Phiên bản Policy C (Budget 40%) | Pass (WR) | Error Recall | AutoPrec | AutoRec | Leakage |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **BDD100K** (6,500) | `v0` ($\alpha=0.00$, $\tau=9.46$) | 58.38% | 60.09% | 78.34% | 64.40% | 46.27% |
+| **BDD100K** (6,500) | **`v1` ($\alpha=0.60$, $\tau=1.4893$)** | **57.09%** | **60.24%** (`+0.15%`) | **79.65%** (`+1.31%`) | **67.51%** (`+3.11%`) | **42.78%** (`-3.49%`) |
+| **KITTI** (1,500) | `v0` ($\alpha=0.00$, $\tau=9.46$) | 88.20% | 22.19% | 50.27% | 71.54% | 86.62% |
+| **KITTI** (1,500) | **`v1` ($\alpha=0.60$, $\tau=1.4893$)** | **73.60%** | **34.11%** (`+11.92%`) | **52.18%** (`+1.91%`) | **72.77%** (`+1.23%`) | **81.81%** (`-4.81%`) |
+
+* **Hiệu suất lọc trên `EVAL-BDD`:** Review `42.9%` ảnh nhưng bắt được **`60.24%`** tổng số lỗi (**gấp `1.40x` chọn ngẫu nhiên**), trong khi **Chính sách C thắng cả A (`Raw`) và B (`Platt only`)** ở mọi mức ngân sách `30% / 40% / 50%` trên cả `BDD100K` lẫn `KITTI` (chi tiết đầy đủ tại [results/eval/eval_summary.md](results/eval/eval_summary.md)).
+* **Khám phá Cross-Domain trên `EVAL-KITTI` (`conf >= 0.50`):** Tự phát hiện `2,647` đối tượng thuộc 5 lớp BDD-only mà GT gốc KITTI không có nhãn (`traffic sign: 1,555`, `traffic light: 494`, `bike: 422`, `bus: 173`, `motor: 3`).
+
+![So sánh Policy v0 vs Policy v1](results/eval/v1_density_norm/eval_v0_vs_v1_comparison.png)
 
 ---
 
@@ -81,40 +93,54 @@ flowchart TD
 
 ```text
 ├── đề/                                       # Ảnh đề bài M29
-├── Memo đề xuất mục tiêu                     # Memo mục tiêu dự án
+├── Memo đề xuất mục tiêu                     # Memo mục tiêu dự án (WBS 1.1.3)
+├── docs/
+│   ├── m29_full_technical_report.tex         # Báo cáo kỹ thuật LaTeX toàn diện (Overleaf-ready)
+│   └── m29_calibration_policy_report.tex     # Báo cáo chuyên sâu phần Calibration & Policy
 ├── workflow/
 │   ├── mentor.webp                           # Sơ đồ góp ý chuẩn từ Mentor
 │   ├── work_flow.md                          # Workflow chi tiết (Mermaid + giải thích 5 giai đoạn)
+│   ├── mermaid-diagram.svg                   # Sơ đồ xuất từ work_flow.md
 │   └── review_guideline.md                   # Hướng dẫn gán nhãn 10 class & thao tác 5 cờ trên CVAT
-├── calib/
-│   ├── calibration_summary_platt.json        # Kết quả Platt Scaling (T*=0.7059, b*=+0.9618, ECE=0.0055)
-│   ├── review_policy_config.json             # Toàn bộ tham số Policy 5 cờ & ngưỡng khóa τ_risk*
-│   ├── reliability_diagram_platt.png         # Biểu đồ Reliability 3 đường (Raw vs Temp vs Platt)
-│   └── calib_cache.json                      # Cache dự đoán 4,000 ảnh CALIB
+├── results/
+│   ├── calib/
+│   │   ├── calibration_summary_platt.json    # Platt Scaling (T*=0.7059, b*=+0.9618, ECE=0.0055)
+│   │   ├── review_policy_config.json         # Bộ tham số khóa cứng Policy v1 (alpha=0.60)
+│   │   ├── reliability_diagram_platt.png     # Biểu đồ Reliability (Raw vs Temp vs Platt)
+│   │   └── calib_cache.json                  # Cache dự đoán 4,000 ảnh CALIB
+│   └── eval/
+│       ├── eval_cache.json                   # Cache duy nhất 8,000 ảnh EVAL
+│       ├── eval_summary.md                   # Bảng tổng hợp kết quả EVAL (v0 vs v1, A/B/C)
+│       ├── v0_sum/eval_v0_report.json        # Báo cáo EVAL lần 1 (Policy v0, alpha=0.00)
+│       └── v1_density_norm/
+│           ├── eval_v1_report.json           # Báo cáo EVAL lần 2 (Policy v1, alpha=0.60)
+│           ├── eval_v0_vs_v1_comparison.png  # Biểu đồ so sánh v0 vs v1
+│           └── visual_rejected/              # 5 ảnh trực quan GT vs Pre-label các ca bị chặn
 ├── dataset/                                  # Chỉ track 6 file nhãn JSON gọn (<21MB/file); ảnh nặng đã ignore
-│   ├── train/labels/*.json                   # 1,400 train + 200 val + 400 test (đã lọc chuẩn 2k)
+│   ├── train/labels/*.json                   # 1,400 train + 200 val + 400 test (chuẩn keyframe 2k)
 │   └── {calib,eval,pilot}/annotations_bdd10.json
 ├── models/
 │   ├── yolo11l_all_rounds_size640/           # Kết quả & weights AL 4 vòng (640px)
 │   ├── yolo11l_all_rounds_size1280/          # Kết quả & weights Stage 2 (1280px)
 │   ├── yolo11l_stage3_box_refine/            # Kết quả & weights Stage 3 Box Refinement (Model chính)
 │   ├── yolo12l_all_rounds/                   # Kết quả & weights đối chứng YOLOv12l (640px)
-│   └── visual/                               # 14 ảnh so sánh trực quan tất cả phiên bản weight
+│   └── visual/                               # 14+ ảnh so sánh trực quan tất cả phiên bản weight
 ├── kaggle/
 │   ├── bdd.yaml                              # Schema 10 class BDD100K
-│   ├── yolo11l_train_only_kaggle.ipynb       # Train AL 4 vòng 640px
-│   ├── yolo11l_stage3_box_refine_kaggle.ipynb# Train Stage 3 Box Refinement 1280px
-│   ├── yolo12l_stage2_1280_kaggle.ipynb      # Train mở rộng YOLOv12l 1280px
-│   ├── yolo11l_calib_only_kaggle.ipynb       # Chạy riêng bước Calibration trên CALIB 4k
-│   └── yolo11l_m29_eval_pilot_kaggle.ipynb   # Full Pipeline: Platt Calib -> Policy -> EVAL (A/B/C) -> PILOT
+│   ├── 1_train_640.ipynb                     # Train AL 4 vòng 640px
+│   ├── 2_train_1280_refine.ipynb             # Train Stage 3 Box Refinement 1280px
+│   ├── 3_calib.ipynb                         # Chạy Calibration trên CALIB 4k
+│   ├── 4_eval.ipynb                          # Inference & Benchmark Policy v1 trên EVAL 8k
+│   └── 5_pilot.ipynb                         # Hold-out PILOT 8k + Audit 5% + Xuất COCO CVAT & Log CSV
 ├── scripts/
 │   ├── prepare_remaining_bdd.py              # Lọc phần BDD100K còn lại
 │   ├── prepare_datasets_22k.py               # Chia 20,000 ảnh ra calib / eval / pilot
-│   └── verify_dataset.py                     # Kiểm tra toàn vẹn 22k ảnh (0 overlap, 0 bad_boxes)
+│   ├── verify_dataset.py                     # Kiểm tra toàn vẹn 22k ảnh (0 overlap, 0 bad_boxes)
+│   └── build_pilot_estimator.py              # Gom Top-100 ảnh CVAT & tính Estimator (phút công, số người, MAPE)
 ├── cvat_classes.json                         # File khai báo 10 nhãn Raw JSON cho CVAT
 ├── ref/                                      # 5 tài liệu tham khảo (Active Learning, Pseudo-Labeling)
-├── rp.md                                     # Báo cáo tiến độ chi tiết
-└── .gitignore                                # Ignore ảnh nặng, zip, và sam3.pt (>100MB)
+├── rp.md                                     # Nhật ký báo cáo tiến độ
+└── .gitignore                                # Ignore ảnh nặng, zip, video (*.mp4) và sam3.pt
 ```
 
 ---
@@ -122,7 +148,7 @@ flowchart TD
 ## 5. Tiến độ thực hiện (Checklist)
 
 - [x] **Bước 1 (Dữ liệu 22k):** Chuẩn hóa 100% keyframe, tách 4 tập độc lập `train / calib / eval / pilot` (`0 overlap`, `0 bad_boxes`), xuất bộ nhãn CVAT & [workflow/review_guideline.md](workflow/review_guideline.md).
-- [x] **Bước 2 (Pre-label Detector):** Hoàn tất train `YOLOv11l` qua 3 chặng (`640px` AL → `1280px` Stage 2 → `1280px` Stage 3 Box Refine, `mAP50-95 = 0.2981` TTA), đối chứng `YOLOv12l` và xuất 14 ảnh visual so sánh.
-- [x] **Bước 3 (Calibration & Policy):** Hoàn tất trên `CALIB (4,000 BDD)` — **Platt Scaling** giảm ECE từ `0.1756 → 0.0055`, chốt bộ tham số **5-Flag Risk Policy** ([calib/review_policy_config.json](calib/review_policy_config.json)).
-- [ ] **Bước 4 (Benchmark Offline trên `EVAL` 8k):** Chạy [kaggle/yolo11l_m29_eval_pilot_kaggle.ipynb](kaggle/yolo11l_m29_eval_pilot_kaggle.ipynb) trên Kaggle để xuất bảng so sánh 3 chính sách `A / B / C` (`Error Recall`, `Workload Reduction`, `Leakage Rate 4 loại lỗi`) tách riêng BDD & KITTI (`m29_benchmark_report.json`).
-- [ ] **Bước 5 (Pilot CVAT, Estimator & Báo cáo):** Xuất `review_queue_pilot.json`, chạy Pilot người thật trên CVAT đo thời gian/ảnh → hoàn thiện **Estimator Spreadsheet (`phút công`, `số người`, `MAPE`)**, **5% Audit CI 95%** và slide nghiệm thu.
+- [x] **Bước 2 (Pre-label Detector):** Hoàn tất train `YOLOv11l` qua 3 chặng (`640px` AL $\to$ `1280px` Stage 2 $\to$ `1280px` Stage 3 Box Refine, `mAP50-95 = 0.2981` TTA), đối chứng `YOLOv12l` và xuất 14 ảnh visual so sánh.
+- [x] **Bước 3 (Calibration trên `CALIB` 4k):** Hoàn tất **Platt Scaling** (`T*=0.7059, b*=+0.9618`), giảm ECE `0.1756 -> 0.0055` (`-96.9%`).
+- [x] **Bước 4 (Benchmark & Tinh chỉnh Policy trên `EVAL` 8k):** Kiểm chứng O3 (`ECE: 0.1761 -> 0.0046`), chạy đối chứng `A / B / C` (tách BDD & KITTI), chạy Ablation Study nâng cấp **`Policy v0 -> v1` ($\alpha = 0.60$)**, kiểm tra trực quan 5 ca bị chặn ([results/eval/eval_summary.md](results/eval/eval_summary.md)).
+- [ ] **Bước 5 (Hold-out `PILOT` 8k, Pilot CVAT & Estimator):** Chạy [kaggle/5_pilot.ipynb](kaggle/5_pilot.ipynb) trên Kaggle $\to$ giải nén vào `results/pilot/` $\to$ chạy [scripts/build_pilot_estimator.py](scripts/build_pilot_estimator.py), bấm giờ người thật trên CVAT (`10–100` ảnh) để chốt **Estimator (`phút công`, `số người`, `MAPE`)**, **5% Audit CI 95%** và khóa bản cuối báo cáo LaTeX.

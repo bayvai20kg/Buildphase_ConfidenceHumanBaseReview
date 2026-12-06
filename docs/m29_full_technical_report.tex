@@ -633,6 +633,31 @@ KITTI   & \texttt{Policy v0} ($\alpha=0.00$, $\tau=9.46$)   & 88.20\% & 22.19\% 
 
 \textbf{Lý giải mức \texttt{Pass (WR) = 57.1\%} trên \texttt{EVAL-BDD}:} Con số $57.1\%$ là kết quả trực tiếp của điểm vận hành chủ động ở ngân sách review $40\%$ (mục tiêu pass $\sim 60\%$; nếu ưu tiên tiết kiệm công hơn có thể chọn mốc ngân sách $30\%$ với $\operatorname{Pass}=68.83\%$). Thống kê trực tiếp trên $6{,}500$ ảnh \texttt{EVAL-BDD} (trung bình $24.4$ GT/ảnh, $11.68$ lỗi/ảnh, trong đó $58.7\%$ là lỗi bỏ sót vật thể nhỏ/xa \texttt{FN}) cho thấy chỉ có $65/6{,}500$ ảnh ($1.00\%$) hoàn toàn không có lỗi và $55.8\%$ số ảnh có $\ge 10$ lỗi do mô hình nền chỉ mới được huấn luyện từ $1{,}800$ ảnh. Nếu chấp nhận $100\%$ không review, chất lượng gốc chỉ đạt $\operatorname{Prec}=76.43\%$, $\operatorname{Rec}=63.90\%$, $\operatorname{Leak}=47.76\%$. Khi áp dụng \texttt{Policy C v1} (review $42.91\%$ ảnh, pass $57.09\%$), hệ thống tóm được tới $\mathbf{60.24\%}$ tổng số lỗi (\textbf{hiệu suất lọc cao gấp $1.40\times$ chọn ngẫu nhiên}), đồng thời nâng nhóm Auto-Accept lên $\operatorname{AutoPrec}=79.65\%$ ($+3.22\%$), $\operatorname{AutoRec}=67.51\%$ ($+3.61\%$) và giảm $\operatorname{Leakage}$ xuống $42.78\%$ ($-4.98\%$). Toàn bộ thông số \texttt{Policy v1} được \textbf{khóa cứng} tại \texttt{results/calib/review\_policy\_config.json} (\texttt{v1\_density\_normalized\_final}) để mang sang tập Hold-out \texttt{PILOT}.
 
+\subsection{Kiểm chứng Trực quan 5 Ảnh Bị Chặn (\texttt{Human Review}) so với Ground Truth}
+Để kiểm chứng bằng mắt thường xem các ảnh bị \texttt{Policy v1} chặn lại ($S_C^{(v1)} \ge 1.4893$) có thực sự chứa lỗi nghiêm trọng hay không, nhóm xuất $5$ ảnh so sánh trực quan (trái: \textbf{Ground Truth}, phải: \textbf{Pre-label kèm phân loại lỗi} tại \texttt{results/eval/v1\_density\_norm/visual\_rejected/}):
+\begin{enumerate}[leftmargin=1.6em]
+    \item \textbf{Ca bỏ sót vật thể xa mật độ cao (\texttt{4d414fe7-c77f11a1.jpg}, BDD100K, $\text{risk}=3.05$):} Kích hoạt \texttt{low\_confidence}, \texttt{abnormal\_size} ($n_{\text{tiny}}=7$), \texttt{false\_negative\_risk} ($n_{\text{low}}=24$). GT có $42$ box (hàng xe đỗ xa dọc đường), pre-label chỉ chắc chắn vẽ $19$ box ($\text{TP}=15$, $\text{LocErr}=4$, $\text{FN}=24$); cờ $n_{\text{low}}=24$ đã phát hiện chính xác nguy cơ bỏ sót nặng.
+    \item \textbf{Ca kích hoạt đủ cả 5 cờ \& nhầm lớp nặng (\texttt{2954b457-c58e8b45.jpg}, BDD100K, $\text{risk}=2.54$):} Kích hoạt đồng thời cả $5$ cờ ($n_{\text{ov}}=2, n_{\text{rare}}=4, n_{\text{low}}=13$). Model đoán nhầm xe buýt giữa đường thành \texttt{truck 0.95} và bỏ sót \texttt{motor}, \texttt{rider}, \texttt{bike} ($\text{TP}=5$, $\text{WrongCls}=7$, $\text{LocErr}=2$, $\text{FN}=7$).
+    \item \textbf{Ca ban đêm nhiễu FP \& lệch box (\texttt{8fddb311-28385205.jpg}, BDD100K, $\text{risk}=2.44$):} Kích hoạt $4$ cờ ($n_{\text{tiny}}=9, n_{\text{rare}}=2, n_{\text{low}}=11$). Model bỏ sót xe \texttt{bus} lớn mờ mép trái và \texttt{bike} mép phải, đồng thời sinh $8$ box FP và $4$ box lệch trên cụm đèn/biển báo xa ($\text{TP}=8, \text{FP}=8, \text{LocErr}=4, \text{FN}=8$).
+    \item \textbf{Ca sát ngưỡng cận biên (\texttt{2890344b-4377e24b.jpg}, BDD100K, $\text{risk}=1.56 \ge 1.4893$):} Dù chỉ vượt ngưỡng cắt $0.07$ điểm, ảnh vẫn sót xe \texttt{bus} lớn sau hàng cọc cam bên phải cùng nhóm người đi bộ xa ($\text{TP}=7, \text{WrongCls}=4, \text{LocErr}=4, \text{FP}=1, \text{FN}=15$), chứng tỏ ngưỡng $\tau_C^*=1.4893$ chặn rất trúng.
+    \item \textbf{Ca Cross-Domain Shift (\texttt{kitti\_train\_001207.png}, KITTI, $\text{risk}=2.67$):} Kích hoạt $4$ cờ ($n_{\text{ov}}=1, n_{\text{rare}}=9, n_{\text{low}}=17$). Bắt đúng $5/6$ GT ($\text{FN}=0$) nhưng có $3$ lệch box \texttt{rider} và $4$ FP người ngồi xa không nằm trong GT KITTI; đồng thời trực quan hóa rõ việc model phát hiện thêm nhiều xe đạp (\texttt{bike}, viền xanh lơ \texttt{BDD\_ONLY}) vốn không có trong hệ nhãn gốc KITTI.
+\end{enumerate}
+
+\IfFileExists{02_bdd_rare_overlap_wrongcls_2954b457-c58e8b45.jpg}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{02_bdd_rare_overlap_wrongcls_2954b457-c58e8b45.jpg}
+    \caption{Minh họa trực quan ảnh bị \texttt{Policy v1} chặn (\texttt{Human Review}, đủ 5 cờ, $\text{risk}=2.54$): Trái — Ground Truth vs. Phải — Pre-label kèm phân loại lỗi.}
+\end{figure}
+}{}
+\IfFileExists{05_kitti_domain_shift_kitti_train_001207.jpg}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{05_kitti_domain_shift_kitti_train_001207.jpg}
+    \caption{Minh họa trực quan ảnh Cross-Domain \texttt{KITTI} bị \texttt{Policy v1} chặn ($\text{risk}=2.67$): phát hiện lỗi \texttt{LocErr}/\texttt{FP} và các lớp \texttt{BDD\_ONLY} mới (\texttt{bike}).}
+\end{figure}
+}{}
+
 % ==============================================================================
 \section{Kế hoạch Chạy Hold-out \texttt{PILOT} (8,000 Ảnh), Audit 5\% và Tổ chức Mã nguồn}
 % ==============================================================================
