@@ -316,7 +316,7 @@ Bổ sung tham số tịnh tiến $b \in \mathbb{R}$ để tháo chốt cố đ�
 Kết quả trên $80{,}923$ box của \texttt{CALIB}:
 \begin{itemize}[leftmargin=1.5em]
     \item Raw Confidence: $\operatorname{ECE} = 0.1756$ \quad|\quad Temperature Scaling ($T^* = 0.6647$): $\operatorname{ECE} = 0.1539$ ($-12.4\%$).
-    \item \textbf{Platt Scaling ($T^* = 0.7059,\; b^* = +0.9618$):} \textbf{$\operatorname{ECE} = 0.0055$} (\textbf{giảm $96.9\%$}, đường cong trùng khít đường chéo $y = x$). Cặp $(T^*, b^*)$ này được \textbf{khóa cứng} cho các bước tiếp theo.
+    \item \textbf{Platt Scaling ($T^* = 0.7059,\; b^* = +0.9618$):} \textbf{$\operatorname{ECE} = 0.0055$} (\textbf{giảm $96.9\%$}, đường cong trùng khít đường chéo $y = x$). Cặp $(T^*, b^*)$ này được \textbf{khóa cứng} và đã được kiểm chứng độc lập trên tập \texttt{EVAL-BDD} ($6{,}500$ ảnh, $132{,}875$ box): $\operatorname{ECE}$ giảm từ $0.1761 \to \mathbf{0.0046}$ (\textbf{giảm $97.4\%$, Đạt mục tiêu O3}).
 \end{itemize}
 
 \IfFileExists{reliability_diagram_platt.png}{
@@ -328,10 +328,10 @@ Kết quả trên $80{,}923$ box của \texttt{CALIB}:
 }{}
 
 % ==============================================================================
-\section{Ý tưởng Thiết kế 5-Flag Risk Policy Khởi tạo (\texttt{v0}) \& Đối chứng A / B / C}
+\section{Thiết kế 5-Flag Risk Policy Khởi tạo (\texttt{v0}) trên \texttt{CALIB} \& Đối chứng A / B / C}
 % ==============================================================================
 
-\provisionalbox{Các trọng số cờ, điều kiện gắn thẻ và ngưỡng cắt $\tau_{\text{risk}}^*$ trong mục này là \textbf{bộ tham số khởi tạo tạm thời (\texttt{Policy v0})} được xây dựng từ phân phối của tập \texttt{CALIB}. Toàn bộ thông số này \textbf{chưa phải bản chốt cuối cùng} và sẽ được kiểm định, điều chỉnh (\texttt{v0} $\to$ \texttt{v1} $\to \dots \to$ \texttt{v\_final}) khi đối chiếu với Ground Truth trên tập \texttt{EVAL}.}
+Các trọng số cờ, điều kiện gắn thẻ và ngưỡng cắt $\tau_{\text{risk}}^{(0)}$ trong mục này là \textbf{bộ tham số khởi tạo (\texttt{Policy v0}, $\alpha = 0$)} được xây dựng từ phân phối của $4{,}000$ ảnh \texttt{CALIB}. Sau khi chạy benchmark thực tế trên $8{,}000$ ảnh \texttt{EVAL}, nhóm đã phát hiện hiện tượng lệch mật độ giữa BDD và KITTI và nâng cấp thành công lên \textbf{\texttt{Policy v1} (Density-Normalized, $\alpha = 0.60$)} trình bày chi tiết ở Mục~\ref{sec:eval_v0_v1}.
 
 \subsection{Phân tách cố định hai nhóm box từ lưới hứng \texttt{conf = 0.10}}
 Ở mọi tập dữ liệu, mô hình chạy ở ngưỡng hứng \texttt{conf = 0.10} rồi tách cố định thành $2$ tập không giao nhau:
@@ -362,7 +362,7 @@ với bộ trọng số khởi tạo tạm thời \texttt{v0}: $w_{\text{low}} =
 
 \begin{table}[H]
 \centering
-\caption{Bảng tham số khởi tạo tạm thời (\texttt{Policy v0}) lưu tại \texttt{calib/review\_policy\_config.json}.}
+\caption{Bảng tham số 5 cờ của \texttt{Policy v0} (nền tảng cho \texttt{Policy v1}) lưu tại \texttt{results/calib/review\_policy\_config.json}.}
 \label{tab:full_policy_5flags}
 \begin{tabularx}{\textwidth}{r l X r X}
 \toprule
@@ -427,10 +427,11 @@ Tài liệu quy chuẩn đầy đủ được lưu tại \texttt{workflow/review
 \end{enumerate}
 
 % ==============================================================================
-\section{Hệ Công thức Đánh giá cho Tập \texttt{EVAL} và \texttt{PILOT} (Thiết kế Dự kiến)}
+\section{Đánh giá Thực nghiệm trên Tập \texttt{EVAL} (8,000 Ảnh) và Nâng cấp \texttt{Policy v0} $\to$ \texttt{Policy v1}}
+\label{sec:eval_v0_v1}
 % ==============================================================================
 
-\provisionalbox{Phần đánh giá trên \texttt{EVAL} và \texttt{PILOT} dưới đây trình bày \textbf{khung công thức và kế hoạch thực nghiệm dự kiến}. Các ngưỡng trần (ví dụ $3.0\%$), hệ số siết ($0.85$) và ngân sách review ($30\% / 40\% / 50\%$) là \textbf{tham số tạm thời} và có thể được điều chỉnh sau khi chạy thực tế \texttt{kaggle/4\_eval.ipynb} trên $8{,}000$ ảnh \texttt{EVAL}.}
+Mục này trình bày đầy đủ hệ công thức đánh giá lỗi, kết quả kiểm chứng thực tế trên $8{,}000$ ảnh \texttt{EVAL} ($6{,}500$ BDD100K + $1{,}500$ KITTI, dữ liệu chuẩn hóa lưu tại \texttt{results/eval/v0\_sum/} và \texttt{results/eval/v1\_density\_norm/}), cùng quá trình nâng cấp và khóa cứng \textbf{\texttt{Policy v1} ($\alpha = 0.60$)} trước khi bước sang tập Hold-out \texttt{PILOT}.
 
 \subsection{Định nghĩa toán học 4 loại lỗi trên mỗi ảnh (\texttt{evaluate\_image\_errors})}
 Trên tập box dự đoán chính $H_x$ (với \texttt{kitti} chỉ xét \texttt{KITTI\_SHARED\_IDS}) và tập Ground Truth $G_x$, với mỗi $p \in H_x$, xác định $g^*(p) = \arg\max_{g \in G_x} \operatorname{IoU}(p, g)$ và $\operatorname{iou}^*(p) = \operatorname{IoU}(p, g^*(p))$:
@@ -459,6 +460,185 @@ Gọi $\mathcal{R}$ là nhánh \textbf{Human Review} (không pass) và $\mathcal
 \end{align}
 \emph{Trong đó:} $N_{\text{imgs}}$ là tổng số ảnh trong domain đang đánh giá ($6{,}500$ với BDD hoặc $1{,}500$ với KITTI); $|\mathcal{R}|, |\mathcal{A}|$ là số ảnh vào nhánh Review và nhánh Auto-Accept; $\operatorname{Review\ Rate}$ là tỷ lệ ảnh con người phải duyệt; $\operatorname{Workload\ Reduction}$ là tỷ lệ ảnh tiết kiệm được không cần duyệt; $\operatorname{Error\ Recall}$ là tỷ lệ lỗi bắt được nằm trong hàng đợi review (giả lập con người sửa sạch $100\%$ nhánh $\mathcal{R}$); $\operatorname{Leakage\ Rate}$ là tỷ lệ lỗi bị lọt vào tập tự chấp nhận tính trên tổng số vật thể GT của nhánh $\mathcal{A}$; $\operatorname{Auto\text{-}Accept\ Precision}$ và $\operatorname{Auto\text{-}Accept\ Recall}$ đo trực tiếp độ chính xác và độ phủ của bộ nhãn tự chấp nhận.
 
+\subsection{Kết quả \texttt{EVAL} lần 1: Kiểm chứng Calibration (O3) và Chẩn đoán \texttt{Policy v0}}
+Chạy suy luận 1 lần trên toàn bộ $8{,}000$ ảnh \texttt{EVAL} bằng \texttt{kaggle/4\_eval.ipynb} (\texttt{results/eval/v0\_sum/eval\_v0\_report.json} và \texttt{results/eval/eval\_cache.json}) thu được $3$ phát hiện quan trọng:
+\begin{enumerate}[leftmargin=1.6em]
+    \item \textbf{Tổng quát hóa Calibration (Kiểm định O3 trên dữ liệu chưa từng thấy):}
+    \begin{itemize}[leftmargin=1.4em]
+        \item Trên \textbf{\texttt{EVAL-BDD}} ($6{,}500$ ảnh, $132{,}875$ box $\text{conf} \ge 0.25$): áp dụng thẳng $(T^*=0.7059, b^*=+0.9618)$ từ \texttt{CALIB} kéo $\operatorname{ECE}$ giảm từ $\mathbf{0.1761 \to 0.0046}$ (\textbf{giảm $97.4\%$}), khẳng định Platt Scaling tổng quát hóa gần như tuyệt đối trên in-domain (\textbf{Đạt O3}).
+        \item Trên \textbf{\texttt{EVAL-KITTI}} ($1{,}500$ ảnh, $14{,}892$ box thuộc $5$ lớp chung): do \emph{Domain Shift} (góc camera, tỷ lệ khung hình $1224\times 370$ và bối cảnh châu Âu khác biệt với BDD100K), tỷ lệ đúng thực tế chung tụt từ $76.47\%$ (BDD) xuống $47.25\%$ (KITTI). Mô hình chuyển từ \emph{underconfident} sang \emph{overconfident}, nên tham số dịch dương $b^* = +0.9618$ học trên BDD làm $\operatorname{ECE}$ trên KITTI tăng từ $0.2187 \to 0.3298$. Đây là minh chứng định lượng sắc nét rằng hệ số hiệu chỉnh xác suất cần tái hiệu chỉnh khi chuyển miền dữ liệu, nhưng \textbf{thứ hạng rủi ro tương đối} và các cờ cấu trúc vẫn giữ vai trò lọc lỗi hiệu quả.
+        \item \textbf{Khám phá lớp mới (BDD-only) trên KITTI ($\text{conf} \ge 0.50$):} mô hình phát hiện bổ sung $2{,}647$ đối tượng thuộc $5$ lớp mà GT gốc KITTI không có nhãn: \texttt{traffic sign}: $1{,}555$, \texttt{traffic light}: $494$, \texttt{bike}: $422$, \texttt{bus}: $173$ và \texttt{motor}: $3$.
+    \end{itemize}
+    \item \textbf{Chính sách C thắng A và B ở mọi ngân sách trên \texttt{Policy v0}:} Trên \texttt{EVAL-BDD} tại ngân sách $40\%$, Chính sách C đạt $\operatorname{Error\ Recall}=60.09\%$, $\operatorname{AutoRec}=64.40\%$, $\operatorname{Leak}=46.27\%$ (vượt A: $58.18\% / 62.15\% / 48.48\%$ và B: $57.95\% / 62.91\% / 47.40\%$).
+    \item \textbf{Chẩn đoán điểm yếu chí mạng của \texttt{Policy v0} (Density Bias):} Do \texttt{Policy v0} cộng tổng thô theo số box ($\alpha = 0$), ảnh BDD đông xe ($\sim 20.4$ box/ảnh) có điểm rủi ro cao hơn nhiều so với ảnh KITTI thưa xe ($\sim 9.9$ box/ảnh và chỉ chấm $5$ lớp chung). Hệ quả là ngưỡng $\tau_C^{(0)} = 9.46$ (học ở mức review $40\%$ của BDD) khi áp sang KITTI chỉ đẩy vỏn vẹn $177/1{,}500 = \mathbf{11.8\%}$ ảnh đi review ($\operatorname{Pass}=88.20\%$), khiến $\operatorname{Error\ Recall}$ chỉ đạt $\mathbf{22.19\%}$ và $\operatorname{Leakage}$ lên tới $\mathbf{86.62\%}$.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả thực nghiệm \texttt{EVAL} lần 1 với \texttt{Policy v0} ($\alpha = 0.00$, lưu tại \texttt{results/eval/v0\_sum/eval\_v0\_report.json}).}
+\label{tab:eval_v0}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Domain & Budget / Policy & Pass (WR) & ErrRecall & AutoPrec & AutoRec & Leakage & Leaked (\texttt{cls/loc/fp/fn}) \\
+\midrule
+BDD100K & 30\% — A (\texttt{raw})       & 68.85\% & 46.31\% & 77.42\% & 62.42\% & 48.35\% & 2,104 / 7,220 / 6,020 / 25,404 \\
+(6,500) & 30\% — B (\texttt{platt})     & 68.68\% & 46.52\% & 77.92\% & 62.92\% & 47.64\% & 2,120 / 7,097 / 5,976 / 25,393 \\
+        & \textbf{30\% — C (\texttt{5flags})} & \textbf{68.75\%} & \textbf{47.89\%} & \textbf{77.97\%} & \textbf{64.13\%} & \textbf{46.60\%} & 2,046 / 7,360 / 5,974 / 24,169 \\
+\cmidrule{2-8}
+        & 40\% — A (\texttt{raw})       & 58.82\% & 58.18\% & 77.64\% & 62.15\% & 48.48\% & 1,631 / 5,385 / 4,703 / 20,017 \\
+        & 40\% — B (\texttt{platt})     & 59.15\% & 57.95\% & 78.34\% & 62.91\% & 47.40\% & 1,649 / 5,370 / 4,692 / 20,201 \\
+        & \textbf{40\% — C (\texttt{5flags})} & \textbf{58.38\%} & \textbf{60.09\%} & \textbf{78.34\%} & \textbf{64.40\%} & \textbf{46.27\%} & 1,547 / 5,505 / 4,608 / 18,628 \\
+\cmidrule{2-8}
+        & 50\% — A (\texttt{raw})       & 49.05\% & 68.74\% & 77.81\% & 62.07\% & 48.49\% & 1,183 / 3,904 / 3,573 / 15,064 \\
+        & 50\% — B (\texttt{platt})     & 49.35\% & 68.56\% & 78.62\% & 62.97\% & 47.25\% & 1,223 / 3,901 / 3,525 / 15,213 \\
+        & \textbf{50\% — C (\texttt{5flags})} & \textbf{48.17\%} & \textbf{71.04\%} & \textbf{78.94\%} & \textbf{65.15\%} & \textbf{45.44\%} & 1,091 / 3,890 / 3,426 / 13,569 \\
+\midrule
+KITTI   & 30\% — A (\texttt{raw})       & 95.80\% & 10.43\% & 48.82\% & 70.35\% & 90.25\% & 389 / 1,937 / 4,656 / 1,564 \\
+(1,500) & 30\% — B (\texttt{platt})     & 94.47\% & 13.50\% & 49.34\% & 70.64\% & 88.83\% & 381 / 1,868 / 4,490 / 1,514 \\
+        & \textbf{30\% — C (\texttt{5flags})} & \textbf{93.53\%} & \textbf{13.55\%} & \textbf{49.24\%} & \textbf{71.07\%} & \textbf{89.33\%} & 376 / 1,874 / 4,514 / 1,484 \\
+\cmidrule{2-8}
+        & 40\% — A (\texttt{raw})       & 91.27\% & 19.82\% & 50.06\% & 70.88\% & 86.78\% & 365 / 1,730 / 4,138 / 1,417 \\
+        & 40\% — B (\texttt{platt})     & 90.67\% & 20.54\% & 50.26\% & 71.06\% & 86.34\% & 361 / 1,706 / 4,108 / 1,406 \\
+        & \textbf{40\% — C (\texttt{5flags})} & \textbf{88.20\%} & \textbf{22.19\%} & \textbf{50.27\%} & \textbf{71.54\%} & \textbf{86.62\%} & 353 / 1,668 / 4,046 / 1,357 \\
+\cmidrule{2-8}
+        & 50\% — A (\texttt{raw})       & 84.27\% & 31.60\% & 51.56\% & 71.79\% & 83.11\% & 338 / 1,447 / 3,511 / 1,230 \\
+        & 50\% — B (\texttt{platt})     & 83.53\% & 32.55\% & 51.86\% & 72.14\% & 82.48\% & 327 / 1,424 / 3,473 / 1,211 \\
+        & \textbf{50\% — C (\texttt{5flags})} & \textbf{79.13\%} & \textbf{36.63\%} & \textbf{52.16\%} & \textbf{72.85\%} & \textbf{81.91\%} & 312 / 1,344 / 3,275 / 1,115 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Nâng cấp \texttt{Policy v1} (Chuẩn hóa Mật độ $\alpha = 0.60$) và Kết quả \texttt{EVAL} lần 2}
+Để giải quyết tận gốc \emph{Density Bias} mà vẫn giữ ưu thế nhận diện ảnh nhiều lỗi, nhóm tổng quát hóa hàm điểm rủi ro theo quy luật lũy thừa của mật độ vật thể $\max(1, |H|)^{\alpha}$ ($\alpha \in [0, 1]$). Nếu $H = \emptyset$, gán cố định $S_A^{(v1)} = S_B^{(v1)} = S_C^{(v1)} = 2.0$; ngược lại:
+\begin{align}
+    S_A^{(v1)}(x) &= \frac{\sum_{i \in H}(1 - p_{\text{raw},i})}{\max(1, |H|)^{\alpha}}, \qquad
+    S_B^{(v1)}(x) = \frac{\sum_{i \in H}(1 - p_{\text{cal},i})}{\max(1, |H|)^{\alpha}}, \\
+    S_C^{(v1)}(x) &= \frac{\sum_{i \in H}(1 - p_{\text{cal},i}) + 0.35\,n_{\text{low}} + 0.30\,n_{\text{tiny}} + 0.50\,n_{\text{overlap}} + 0.40\,n_{\text{rare}}}{\max(1, |H|)^{\alpha}}.
+\end{align}
+\emph{Trong đó:} $|H|$ là số lượng box dự đoán chính ($\text{conf} \ge 0.25$) trong ảnh $x$; $\max(1, |H|)^{\alpha}$ là hệ số chuẩn hóa mật độ; $\alpha \in [0, 1]$ là số mũ điều hòa mật độ ($\alpha = 0$ quay về tổng thô \texttt{Policy v0} thiên vị ảnh đông vật thể; $\alpha = 1$ trở thành trung bình thuần \texttt{MEAN} bỏ qua quy mô ảnh); $S_A^{(v1)}, S_B^{(v1)}, S_C^{(v1)}$ lần lượt là điểm rủi ro sau chuẩn hóa mật độ của $3$ chính sách A, B, C; các đại lượng $p_{\text{raw},i}, p_{\text{cal},i}, n_{\text{low}}, n_{\text{tiny}}, n_{\text{overlap}}, n_{\text{rare}}$ giữ nguyên định nghĩa như ở \texttt{Policy v0}.
+
+Khảo sát thực nghiệm (Ablation Study) trên \texttt{eval\_cache.json} qua toàn dải số mũ mật độ $\alpha \in [0.00, 1.00]$ và các bộ trọng số cờ khác nhau (Bảng~\ref{tab:eval_ablation}) xác định \textbf{$\alpha = 0.60$} cùng bộ trọng số $1.0\times$ $(0.35, 0.30, 0.50, 0.40)$ là điểm cân bằng tối ưu toàn cục cho cả chất lượng nhánh Auto-Accept trên BDD lẫn khả năng bắt lỗi Cross-Domain trên KITTI. Toàn bộ ngưỡng cắt \texttt{Policy v1} tiếp tục được tính độc lập hoàn toàn từ phân vị $Q_{1-r}$ của $4{,}000$ ảnh \texttt{CALIB} (không rò rỉ dữ liệu \texttt{EVAL}):
+
+\begin{table}[H]
+\centering
+\caption{Nghiên cứu loại trừ (Ablation Study) trên \texttt{EVAL} tại Budget $40\%$ nhằm chứng minh lý do chọn $\alpha = 0.60$ và bộ trọng số $1.0\times$ $(0.35, 0.30, 0.50, 0.40)$ thay vì các tham số khác.}
+\label{tab:eval_ablation}
+\small
+\begin{tabular}{l|rrrrr|rrrrr}
+\toprule
+& \multicolumn{5}{c|}{\textbf{EVAL-BDD100K (6,500 ảnh)}} & \multicolumn{5}{c}{\textbf{EVAL-KITTI (1,500 ảnh)}} \\
+Cấu hình thử nghiệm & WR & ER & AP & AR & Leak & WR & ER & AP & AR & Leak \\
+\midrule
+\multicolumn{11}{l}{\emph{Nhánh 1: Quét số mũ mật độ $\alpha$ (giữ trọng số 5 cờ $1.0\times$)}} \\
+$\alpha = 0.00$ (\texttt{Policy v0}, SUM) & 58.3 & 60.2 & 78.3 & 64.4 & 46.3 & 88.2 & 22.2 & 50.3 & 71.5 & 86.6 \\
+$\alpha = 0.25$                           & 57.0 & 61.6 & 78.8 & 65.3 & 45.2 & 84.5 & 26.3 & 50.8 & 72.1 & 85.4 \\
+$\alpha = 0.50$                           & 56.6 & 61.5 & 79.4 & 66.7 & 43.6 & 78.0 & 31.6 & 51.9 & 72.4 & 82.4 \\
+\textbf{$\alpha = 0.60$ (Chốt \texttt{Policy v1})} & \textbf{57.0} & \textbf{60.3} & \textbf{79.7} & \textbf{67.5} & \textbf{42.8} & \textbf{73.6} & \textbf{34.1} & \textbf{52.2} & \textbf{72.8} & \textbf{81.8} \\
+$\alpha = 0.70$                           & 57.4 & 58.6 & 79.8 & 68.0 & 42.2 & 67.7 & 38.0 & 52.5 & 73.4 & 81.0 \\
+$\alpha = 0.85$                           & 58.7 & 53.8 & 79.7 & 68.4 & 42.0 & 60.4 & 41.7 & 52.9 & 73.8 & 79.8 \\
+$\alpha = 1.00$ (MEAN thuần)              & 59.1 & 49.6 & 79.5 & 68.9 & 41.8 & 53.9 & 45.2 & 53.3 & 73.8 & 78.8 \\
+\midrule
+\multicolumn{11}{l}{\emph{Nhánh 2: Quét bộ trọng số cờ $(w_{\text{low}}, w_{\text{tiny}}, w_{\text{ov}}, w_{\text{rare}})$ tại $\alpha = 0.60$}} \\
+Không cờ (Platt only — B)                 & 59.6 & 56.3 & 79.5 & 64.9 & 45.1 & 85.3 & 26.9 & 51.6 & 71.4 & 82.7 \\
+$0.5\times$ trọng số                      & 57.9 & 59.5 & 79.6 & 66.7 & 43.5 & 79.4 & 30.8 & 52.0 & 72.3 & 82.0 \\
+\textbf{$1.0\times$ trọng số (Chốt \texttt{v1})} & \textbf{57.0} & \textbf{60.3} & \textbf{79.7} & \textbf{67.5} & \textbf{42.8} & \textbf{73.6} & \textbf{34.1} & \textbf{52.2} & \textbf{72.8} & \textbf{81.8} \\
+$1.5\times$ trọng số                      & 57.6 & 59.2 & 79.4 & 67.7 & 42.8 & 70.1 & 36.7 & 52.3 & 73.4 & 81.6 \\
+$2.0\times$ trọng số                      & 57.2 & 59.0 & 79.2 & 67.7 & 42.9 & 67.6 & 37.8 & 52.4 & 73.5 & 81.5 \\
+Nặng FN ($w_{\text{low}} = 0.70$)         & 58.3 & 58.3 & 79.2 & 68.3 & 42.5 & 71.1 & 35.2 & 51.9 & 73.1 & 82.8 \\
+Bỏ \texttt{rare} \& \texttt{tiny}         & 57.8 & 59.8 & 79.6 & 68.1 & 42.4 & 78.3 & 31.3 & 51.7 & 72.3 & 82.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Bộ ngưỡng cắt \texttt{CUTOFFS\_V1} ($\alpha = 0.60$) khóa cứng từ \texttt{CALIB} ($4{,}000$ BDD, lưu tại \texttt{results/calib/review\_policy\_config.json}).}
+\label{tab:cutoffs_v1}
+\begin{tabular}{lrrr}
+\toprule
+Ngân sách Review mục tiêu ($r$) & $\tau_A^{(v1)}$ (\texttt{A\_raw\_conf}) & $\tau_B^{(v1)}$ (\texttt{B\_platt\_only}) & \textbf{$\tau_C^{(v1)}$ (\texttt{C\_platt\_5flags})} \\
+\midrule
+30\% Review (Giảm 70\% Workload) & 1.5409 & 0.9004 & \textbf{1.6330} \\
+\textbf{40\% Review (Mặc định \texttt{Policy v1})} & \textbf{1.4328} & \textbf{0.8307} & \textbf{1.4893} \\
+50\% Review (Giảm 50\% Workload) & 1.3327 & 0.7533 & \textbf{1.3649} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả thực nghiệm \texttt{EVAL} lần 2 với \texttt{Policy v1} ($\alpha = 0.60$, lưu tại \texttt{results/eval/v1\_density\_norm/eval\_v1\_report.json}).}
+\label{tab:eval_v1}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Domain & Budget / Policy & Pass (WR) & ErrRecall & AutoPrec & AutoRec & Leakage & Leaked (\texttt{cls/loc/fp/fn}) \\
+\midrule
+BDD100K & 30\% — A (\texttt{raw})       & 69.51\% & 45.47\% & 78.21\% & 63.59\% & 46.89\% & 2,229 / 7,287 / 6,118 / 25,750 \\
+(6,500) & 30\% — B (\texttt{platt})     & 69.49\% & 44.48\% & 78.75\% & 64.59\% & 45.72\% & 2,318 / 7,450 / 6,298 / 26,071 \\
+        & \textbf{30\% — C (\texttt{5flags})} & \textbf{68.83\%} & \textbf{46.06\%} & \textbf{78.84\%} & \textbf{66.42\%} & \textbf{44.20\%} & 2,190 / 8,018 / 6,305 / 24,420 \\
+\cmidrule{2-8}
+        & 40\% — A (\texttt{raw})       & 58.49\% & 58.66\% & 78.75\% & 63.77\% & 46.46\% & 1,665 / 5,288 / 4,665 / 19,755 \\
+        & 40\% — B (\texttt{platt})     & 59.65\% & 56.22\% & 79.47\% & 64.86\% & 45.07\% & 1,823 / 5,625 / 4,905 / 20,869 \\
+        & \textbf{40\% — C (\texttt{5flags})} & \textbf{57.09\%} & \textbf{60.24\%} & \textbf{79.65\%} & \textbf{67.51\%} & \textbf{42.78\%} & 1,634 / 5,902 / 4,629 / 18,008 \\
+\cmidrule{2-8}
+        & 50\% — A (\texttt{raw})       & 49.20\% & 68.49\% & 79.31\% & 63.95\% & 46.00\% & 1,267 / 3,881 / 3,525 / 15,241 \\
+        & 50\% — B (\texttt{platt})     & 48.60\% & 67.95\% & 80.33\% & 65.11\% & 44.35\% & 1,301 / 3,948 / 3,493 / 15,579 \\
+        & \textbf{50\% — C (\texttt{5flags})} & \textbf{47.49\%} & \textbf{69.92\%} & \textbf{80.19\%} & \textbf{68.14\%} & \textbf{42.02\%} & 1,222 / 4,381 / 3,545 / 13,681 \\
+\midrule
+KITTI   & 30\% — A (\texttt{raw})       & 93.53\% & 14.33\% & 49.76\% & 70.74\% & 87.74\% & 374 / 1,877 / 4,403 / 1,520 \\
+(1,500) & 30\% — B (\texttt{platt})     & 91.27\% & 17.93\% & 50.21\% & 71.01\% & 86.47\% & 362 / 1,794 / 4,219 / 1,455 \\
+        & \textbf{30\% — C (\texttt{5flags})} & \textbf{82.60\%} & \textbf{23.76\%} & \textbf{50.91\%} & \textbf{71.77\%} & \textbf{84.86\%} & 319 / 1,753 / 3,861 / 1,341 \\
+\cmidrule{2-8}
+        & 40\% — A (\texttt{raw})       & 89.00\% & 22.50\% & 50.86\% & 71.23\% & 84.77\% & 353 / 1,683 / 3,966 / 1,392 \\
+        & 40\% — B (\texttt{platt})     & 85.27\% & 26.88\% & 51.62\% & 71.43\% & 82.74\% & 333 / 1,623 / 3,689 / 1,331 \\
+        & \textbf{40\% — C (\texttt{5flags})} & \textbf{73.60\%} & \textbf{34.11\%} & \textbf{52.18\%} & \textbf{72.77\%} & \textbf{81.81\%} & 274 / 1,540 / 3,311 / 1,162 \\
+\cmidrule{2-8}
+        & 50\% — A (\texttt{raw})       & 82.93\% & 31.85\% & 52.28\% & 71.83\% & 81.14\% & 325 / 1,500 / 3,428 / 1,249 \\
+        & 50\% — B (\texttt{platt})     & 78.73\% & 35.52\% & 53.09\% & 72.21\% & 79.08\% & 301 / 1,470 / 3,192 / 1,189 \\
+        & \textbf{50\% — C (\texttt{5flags})} & \textbf{64.00\%} & \textbf{46.25\%} & \textbf{54.11\%} & \textbf{74.30\%} & \textbf{77.19\%} & 231 / 1,274 / 2,682 / 941 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Tổng kết cải thiện trực tiếp từ \texttt{Policy v0} ($\alpha=0$) lên \texttt{Policy v1} ($\alpha=0.60$) cho Chính sách C tại điểm vận hành mặc định (Budget $40\%$).}
+\label{tab:v0_vs_v1_delta}
+\begin{tabular}{llrrrrr}
+\toprule
+Domain & Phiên bản Policy C & Pass (WR) & Error Recall & AutoPrec & AutoRec & Leakage \\
+\midrule
+BDD100K & \texttt{Policy v0} ($\alpha=0.00$, $\tau=9.46$)   & 58.38\% & 60.09\% & 78.34\% & 64.40\% & 46.27\% \\
+(6,500) & \textbf{\texttt{Policy v1} ($\alpha=0.60$, $\tau=1.4893$)} & \textbf{57.09\%} & \textbf{60.24\%} & \textbf{79.65\%} & \textbf{67.51\%} & \textbf{42.78\%} \\
+        & \emph{Chênh lệch (\texttt{v1} $-$ \texttt{v0})} & $-1.29\%$ & $\mathbf{+0.15\%}$ & $\mathbf{+1.31\%}$ & $\mathbf{+3.11\%}$ & $\mathbf{-3.49\%}$ \\
+\midrule
+KITTI   & \texttt{Policy v0} ($\alpha=0.00$, $\tau=9.46$)   & 88.20\% & 22.19\% & 50.27\% & 71.54\% & 86.62\% \\
+(1,500) & \textbf{\texttt{Policy v1} ($\alpha=0.60$, $\tau=1.4893$)} & \textbf{73.60\%} & \textbf{34.11\%} & \textbf{52.18\%} & \textbf{72.77\%} & \textbf{81.81\%} \\
+        & \emph{Chênh lệch (\texttt{v1} $-$ \texttt{v0})} & $-14.60\%$ & $\mathbf{+11.92\%}$ & $\mathbf{+1.91\%}$ & $\mathbf{+1.23\%}$ & $\mathbf{-4.81\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\IfFileExists{eval_v0_vs_v1_comparison.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{eval_v0_vs_v1_comparison.png}
+    \caption{So sánh trực quan \texttt{Policy v0} ($\alpha=0$) vs. \texttt{Policy v1} ($\alpha=0.60$) trên \texttt{EVAL-BDD} và \texttt{EVAL-KITTI}.}
+\end{figure}
+}{}
+
+\textbf{Kết luận chốt từ \texttt{EVAL}:} \texttt{Policy v1} ($\alpha = 0.60$, $\tau_C^* = 1.4893$ ở ngân sách $40\%$) cải thiện đồng thời cả $4$ chỉ số chất lượng trên cả $2$ miền dữ liệu: tăng mạnh $\operatorname{AutoRec}$ ($+3.11\%$) và giảm $\operatorname{Leakage}$ ($-3.49\%$) trên \texttt{BDD100K}, đồng thời nâng tỷ lệ bắt lỗi Cross-Domain trên \texttt{KITTI} thêm $\mathbf{+11.92\%}$ ($22.19\% \to 34.11\%$) và giữ vững vị thế vượt trội tuyệt đối của Chính sách \textbf{C} trước \textbf{A} và \textbf{B}.
+
+\textbf{Lý giải mức \texttt{Pass (WR) = 57.1\%} trên \texttt{EVAL-BDD}:} Con số $57.1\%$ là kết quả trực tiếp của điểm vận hành chủ động ở ngân sách review $40\%$ (mục tiêu pass $\sim 60\%$; nếu ưu tiên tiết kiệm công hơn có thể chọn mốc ngân sách $30\%$ với $\operatorname{Pass}=68.83\%$). Thống kê trực tiếp trên $6{,}500$ ảnh \texttt{EVAL-BDD} (trung bình $24.4$ GT/ảnh, $11.68$ lỗi/ảnh, trong đó $58.7\%$ là lỗi bỏ sót vật thể nhỏ/xa \texttt{FN}) cho thấy chỉ có $65/6{,}500$ ảnh ($1.00\%$) hoàn toàn không có lỗi và $55.8\%$ số ảnh có $\ge 10$ lỗi do mô hình nền chỉ mới được huấn luyện từ $1{,}800$ ảnh. Nếu chấp nhận $100\%$ không review, chất lượng gốc chỉ đạt $\operatorname{Prec}=76.43\%$, $\operatorname{Rec}=63.90\%$, $\operatorname{Leak}=47.76\%$. Khi áp dụng \texttt{Policy C v1} (review $42.91\%$ ảnh, pass $57.09\%$), hệ thống tóm được tới $\mathbf{60.24\%}$ tổng số lỗi (\textbf{hiệu suất lọc cao gấp $1.40\times$ chọn ngẫu nhiên}), đồng thời nâng nhóm Auto-Accept lên $\operatorname{AutoPrec}=79.65\%$ ($+3.22\%$), $\operatorname{AutoRec}=67.51\%$ ($+3.61\%$) và giảm $\operatorname{Leakage}$ xuống $42.78\%$ ($-4.98\%$). Toàn bộ thông số \texttt{Policy v1} được \textbf{khóa cứng} tại \texttt{results/calib/review\_policy\_config.json} (\texttt{v1\_density\_normalized\_final}) để mang sang tập Hold-out \texttt{PILOT}.
+
+% ==============================================================================
+\section{Kế hoạch Chạy Hold-out \texttt{PILOT} (8,000 Ảnh), Audit 5\% và Tổ chức Mã nguồn}
+% ==============================================================================
+
+\provisionalbox{Bộ tham số \texttt{Policy v1} ($\alpha=0.60$, $T^*=0.7059$, $b^*=+0.9618$, $\tau_C^*=1.4893$) đã được \textbf{khóa cứng} từ \texttt{CALIB} và \texttt{EVAL}. Chỉ còn số liệu nghiệm thu trên tập Hold-out \texttt{PILOT} ($8{,}000$ ảnh) và kết quả bấm giờ người thật trên CVAT ($10\text{--}100$ ảnh) đang chờ thực thi bằng \texttt{kaggle/5\_pilot.ipynb}.}
+
 \subsection{Production 5\% Spot-check Audit (Wald CI 95\%), Safety Loop và Estimator (\texttt{PILOT})}
 \begin{enumerate}[leftmargin=1.6em]
     \item \textbf{Khoảng tin cậy Wald 95\% trên mẫu Spot-check $5\%$ (ý tưởng tạm thời):}
@@ -481,23 +661,19 @@ Gọi $\mathcal{R}$ là nhánh \textbf{Human Review} (không pass) và $\mathcal
     \emph{Trong đó:} $r = |\mathcal{R}| / N_{\text{imgs}}$ là tỷ lệ ảnh phải review thực tế; $N_{\text{prod}}$ là quy mô lô ảnh cần xử lý ở Production; $\bar{t}_{\text{review}}$ (giây/ảnh) là thời gian trung bình người thật sửa $1$ ảnh trong hàng đợi $\mathcal{R}$ trên CVAT (đo trên mẫu $10\text{--}100$ ảnh Pilot); $\bar{t}_{\text{manual}}$ (giây/ảnh) là thời gian trung bình gán tay từ đầu hoặc review $100\%$ không qua policy; $T_{\text{total}}$ là tổng phút công dự báo; $\operatorname{Time\ Saving}$ là tỷ lệ thời gian tiết kiệm thực tế; $N_{\text{reviewers}}$ là số nhân sự tối thiểu cần bố trí ($\lceil \cdot \rceil$ là phép làm tròn lên số nguyên); $H_{\text{shift}}$ là số giờ làm việc hiệu quả/ngày/người; $D_{\text{deadline}}$ là số ngày hoàn thành; $K$ là số lô (batch) kiểm chứng; $T_{\text{actual},k}, T_{\text{pred},k}$ lần lượt là thời gian thực tế và thời gian dự báo của lô $k$; $\operatorname{MAPE}$ (Mean Absolute Percentage Error) đo sai số dự báo trung bình của Estimator.
 \end{enumerate}
 
-% ==============================================================================
-\section{Kế hoạch Thực thi Bước Tiếp theo (\texttt{EVAL} $\to$ \texttt{PILOT}) và Tổ chức Mã nguồn}
-% ==============================================================================
-
-\provisionalbox{Kế hoạch bên dưới tuân thủ đúng hướng dẫn từ buổi trao đổi với Mentor: sử dụng \texttt{EVAL} để tinh chỉnh bộ Rule từ \texttt{v0} đến \texttt{v\_final}, sau đó mới khóa cứng mang sang \texttt{PILOT} để báo cáo kết quả cuối cùng.}
-
-\subsection{Quy trình 2 bước còn lại}
+\subsection{Quy trình Bước cuối (\texttt{PILOT} Hold-out \& CVAT Timing)}
 \begin{enumerate}[leftmargin=1.6em]
-    \item \textbf{Bước tiếp theo — Chạy \texttt{EVAL} và Tinh chỉnh Rule (\texttt{v0} $\to$ \texttt{v\_final}):}
-    Chạy \texttt{kaggle/4\_eval.ipynb} đúng $1$ lần trên Kaggle GPU để xuất \texttt{eval\_cache.json} và \texttt{eval\_v0\_report.json}.
+    \item \textbf{Chạy \texttt{kaggle/5\_pilot.ipynb} trên $8{,}000$ ảnh \texttt{PILOT} ($6{,}500$ BDD + $1{,}500$ KITTI):}
+    Sử dụng nguyên bộ tham số \texttt{Policy v1} đã khóa cứng (tuyệt đối không tinh chỉnh lại trên \texttt{PILOT}) để xuất gói \texttt{/kaggle/working/pilot\_results.zip} gồm $5$ file:
     \begin{itemize}
-        \item \emph{Nhánh Auto-Accept ($\mathcal{A}$):} So trực tiếp với GT của \texttt{EVAL}. Nếu \texttt{Auto-Accept Precision/Recall} thấp hoặc \texttt{Leakage Rate} cao $\implies$ \emph{Rule lỏng} $\implies$ siết chặt ngưỡng ($\tau_{\text{risk}}^*$ hoặc trọng số cờ). Nếu tỷ lệ ảnh pass quá ít $\implies$ \emph{Rule quá chặt} $\implies$ nới lỏng theo trade-off.
-        \item \emph{Nhánh Human Review ($\mathcal{R}$):} Ảnh không bị xóa mà giả lập người sửa chuẩn $100\%$ theo GT (đóng góp vào \texttt{Error Recall} và xác định gánh nặng review).
-        \item Tinh chỉnh lặp cục bộ trên \texttt{eval\_cache.json} ($\sim 2\text{ giây}$/lần) đến khi chốt \textbf{\texttt{Policy final}}.
+        \item \texttt{pilot\_cache.json}: lưu cache kết quả suy luận $8{,}000$ ảnh Hold-out.
+        \item \texttt{pilot\_final\_report.json}: báo cáo cuối cùng tách riêng BDD \& KITTI (kiểm định \texttt{ECE O3} trên Hold-out, Pass\%, Error Recall, AutoPrec/AutoRec, Leakage 4 loại lỗi cho cả A/B/C, phát hiện lớp BDD-only trên KITTI và Production 5\% Audit CI 95\%).
+        \item \texttt{review\_queue\_pilot.json}: hàng đợi ưu tiên sắp xếp theo $S_C^{(v1)}$ giảm dần kèm thẻ \texttt{flags} cho từng ảnh.
+        \item \texttt{cvat\_pilot\_sample\_100\_coco.json}: trích sẵn Top-$100$ ảnh rủi ro cao nhất đầu hàng đợi kèm pre-label box theo chuẩn COCO 1.0 để import thẳng vào CVAT.
+        \item \texttt{cvat\_pilot\_timing\_log.csv}: bảng ghi log thời gian thực tế (\texttt{review\_sec}, \texttt{manual\_sec}) cho Top-$100$ ảnh Pilot.
     \end{itemize}
-    \item \textbf{Bước cuối — Chạy \texttt{PILOT} (Hold-out) và Báo cáo Nghiệm thu:}
-    Khóa cứng \texttt{Policy final} (không chỉnh sửa nữa) chạy trên \texttt{PILOT} ($8{,}000$ ảnh) để báo cáo số liệu cuối cùng (\% pass, chất lượng nhóm pass, \texttt{Error Recall}), xuất \texttt{review\_queue\_pilot.json} kèm \texttt{flags} lên CVAT, cho người thật sửa mẫu ($10\text{--}100$ ảnh) theo \texttt{workflow/review\_guideline.md} để đo $\bar{t}_{\text{review}}$ và hoàn thiện Estimator Spreadsheet (phút công, số nhân sự, MAPE).
+    \item \textbf{Đóng gói ảnh CVAT \& hoàn thiện Estimator bằng \texttt{scripts/build\_pilot\_estimator.py}:}
+    Giải nén \texttt{pilot\_results.zip} vào \texttt{results/pilot/}, chạy \texttt{scripts/build\_pilot\_estimator.py} để tự động gom $100$ ảnh gốc sang \texttt{results/pilot/cvat\_upload\_100\_images/} upload lên CVAT bấm giờ theo quy chuẩn \texttt{workflow/review\_guideline.md}, sau đó chạy lại script để xuất tự động bảng dự báo \texttt{pilot\_estimator\_summary.csv} (phút công $T_{\text{total}}$, $\operatorname{Time\ Saving}$, số nhân sự $N_{\text{reviewers}}$ và $\operatorname{MAPE}$).
 \end{enumerate}
 
 \subsection{Hệ thống Notebook chuẩn hóa trong \texttt{kaggle/}}
@@ -512,8 +688,8 @@ File Notebook & Mục đích thực thi & Trạng thái \\
 \texttt{kaggle/1\_train\_640.ipynb} & Train \texttt{YOLOv11l} Active Learning 4 vòng (\texttt{640px}) & Hoàn tất \\
 \texttt{kaggle/2\_train\_1280\_refine.ipynb} & Train Stage 3 Box Refinement (\texttt{1280px}, \texttt{box=10, dfl=2}) & Hoàn tất \\
 \texttt{kaggle/3\_calib.ipynb} & Calibration trên \texttt{CALIB} ($4{,}000$ BDD) & Hoàn tất ($\operatorname{ECE}=0.0055$) \\
-\texttt{kaggle/4\_eval.ipynb} & Inference + Benchmark tạm \texttt{v0} (A/B/C) trên \texttt{EVAL} ($8{,}000$ ảnh) & \textbf{Chạy tiếp theo} \\
-\texttt{kaggle/5\_full\_eval\_pilot.ipynb} & Chạy \texttt{PILOT} ($8{,}000$ ảnh) sau khi chốt \texttt{Policy final} & Dự kiến \\
+\texttt{kaggle/4\_eval.ipynb} & Inference + Benchmark \texttt{v0} $\to$ \texttt{v1} ($\alpha=0.60$) trên \texttt{EVAL} ($8{,}000$ ảnh) & Hoàn tất (chốt \texttt{Policy v1}) \\
+\texttt{kaggle/5\_pilot.ipynb} & Chạy Hold-out \texttt{PILOT} ($8{,}000$ ảnh) + Audit 5\% + xuất COCO CVAT & \textbf{Chạy tiếp theo} \\
 \bottomrule
 \end{tabularx}
 \end{table}

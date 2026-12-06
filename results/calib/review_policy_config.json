@@ -1,0 +1,128 @@
+{
+  "model": "models/yolo11l_stage3_box_refine/weights/best.pt",
+  "imgsz": 1280,
+  "calibration": {
+    "dataset": "calib (4,000 BDD images, 80,923 boxes conf>=0.25)",
+    "method": "platt_scaling",
+    "formula": "p_cal = sigmoid(logit(p_raw) / T_star + b_star)",
+    "T_star": 0.7059,
+    "b_star": 0.9618,
+    "ece_raw": 0.1756,
+    "ece_temp_scaling_only": 0.1539,
+    "ece_platt_scaling": 0.0055
+  },
+  "review_policy_5flags": {
+    "high_conf_thr": 0.25,
+    "low_conf_range": [
+      0.1,
+      0.25
+    ],
+    "flags": {
+      "low_confidence": {
+        "tag_condition": "any(p_cal < 0.55) or len(high) == 0",
+        "risk_contribution": "sum(1 - p_cal)"
+      },
+      "abnormal_size": {
+        "min_box_area_px2": 225,
+        "weight_per_box": 0.3
+      },
+      "spatial_overlap": {
+        "same_class_iou_thr": 0.55,
+        "cross_class_iou_thr": 0.7,
+        "weight_per_pair": 0.5
+      },
+      "false_negative_risk": {
+        "min_low_candidates_for_tag": 8,
+        "weight_per_low_box": 0.35
+      },
+      "rare_class": {
+        "classes": [
+          "bike",
+          "motor",
+          "rider",
+          "bus",
+          "train"
+        ],
+        "weight_per_box": 0.4
+      }
+    }
+  },
+  "operating_points_from_calib": {
+    "budget_30pct_review": {
+      "workload_reduction_pct": 70.0,
+      "tau_risk_star_policy_c": 10.98,
+      "calib_error_recall_pct": 47.4
+    },
+    "budget_40pct_review_default": {
+      "workload_reduction_pct": 60.0,
+      "tau_risk_star_policy_c": 9.46,
+      "calib_error_recall_pct": 59.3
+    },
+    "budget_50pct_review": {
+      "workload_reduction_pct": 50.0,
+      "tau_risk_star_policy_c": 8.04,
+      "calib_error_recall_pct": 69.9
+    }
+  },
+  "production_audit": {
+    "audit_sample_rate": 0.05,
+    "leakage_ci95_upper_ceiling_pct": 3.0,
+    "safety_loop_tau_multiplier": 0.85
+  },
+  "policy_version": "v1_density_normalized_final",
+  "density_normalization_alpha": 0.6,
+  "formula_policy_c_v1": "(sum(1 - p_cal) + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare) / (max(1, |H|) ** 0.60)",
+  "cutoffs_v1_from_calib": {
+    "0.3": {
+      "A_raw_conf": 1.5409,
+      "B_platt_only": 0.9004,
+      "C_platt_5flags": 1.633
+    },
+    "0.4": {
+      "A_raw_conf": 1.4328,
+      "B_platt_only": 0.8307,
+      "C_platt_5flags": 1.4893
+    },
+    "0.5": {
+      "A_raw_conf": 1.3327,
+      "B_platt_only": 0.7533,
+      "C_platt_5flags": 1.3649
+    }
+  },
+  "default_operating_point_v1": {
+    "target_review_budget": 0.4,
+    "tau_risk_star_policy_c": 1.4893,
+    "eval_bdd": {
+      "review_imgs": 2789,
+      "auto_imgs": 3711,
+      "total_imgs": 6500,
+      "workload_reduction_pct": 57.09,
+      "error_recall_pct": 60.24,
+      "leakage_rate_pct": 42.78,
+      "auto_accept_precision_pct": 79.65,
+      "auto_accept_recall_pct": 67.51,
+      "leaked_breakdown": {
+        "wrong_cls": 1634,
+        "loc_err": 5902,
+        "fp_err": 4629,
+        "fn_err": 18008
+      }
+    },
+    "eval_kitti": {
+      "review_imgs": 396,
+      "auto_imgs": 1104,
+      "total_imgs": 1500,
+      "workload_reduction_pct": 73.6,
+      "error_recall_pct": 34.11,
+      "leakage_rate_pct": 81.81,
+      "auto_accept_precision_pct": 52.18,
+      "auto_accept_recall_pct": 72.77,
+      "leaked_breakdown": {
+        "wrong_cls": 274,
+        "loc_err": 1540,
+        "fp_err": 3311,
+        "fn_err": 1162
+      }
+    }
+  }
+}

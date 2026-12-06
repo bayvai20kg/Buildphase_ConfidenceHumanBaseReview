@@ -1,0 +1,339 @@
+{
+  "policy_version": "v1_density_normalized",
+  "density_alpha": 0.6,
+  "weights": "/kaggle/input/datasets/khangvu0510/chosen-model/best.pt",
+  "platt": {
+    "T_star": 0.7059,
+    "b_star": 0.9618
+  },
+  "cutoffs_v1": {
+    "0.3": {
+      "A_raw_conf": 1.5409,
+      "B_platt_only": 0.9004,
+      "C_platt_5flags": 1.633
+    },
+    "0.4": {
+      "A_raw_conf": 1.4328,
+      "B_platt_only": 0.8307,
+      "C_platt_5flags": 1.4893
+    },
+    "0.5": {
+      "A_raw_conf": 1.3327,
+      "B_platt_only": 0.7533,
+      "C_platt_5flags": 1.3649
+    }
+  },
+  "domains": {
+    "bdd100k": {
+      "budget_30pct": {
+        "A_raw_conf": {
+          "review_imgs": 1982,
+          "auto_imgs": 4518,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 69.51,
+          "error_recall_pct": 45.47,
+          "leakage_rate_pct": 46.89,
+          "auto_accept_precision_pct": 78.21,
+          "auto_accept_recall_pct": 63.59,
+          "leaked_breakdown": {
+            "wrong_cls": 2229,
+            "loc_err": 7287,
+            "fp_err": 6118,
+            "fn_err": 25750
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 1983,
+          "auto_imgs": 4517,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 69.49,
+          "error_recall_pct": 44.48,
+          "leakage_rate_pct": 45.72,
+          "auto_accept_precision_pct": 78.75,
+          "auto_accept_recall_pct": 64.59,
+          "leaked_breakdown": {
+            "wrong_cls": 2318,
+            "loc_err": 7450,
+            "fp_err": 6298,
+            "fn_err": 26071
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 2026,
+          "auto_imgs": 4474,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 68.83,
+          "error_recall_pct": 46.06,
+          "leakage_rate_pct": 44.2,
+          "auto_accept_precision_pct": 78.84,
+          "auto_accept_recall_pct": 66.42,
+          "leaked_breakdown": {
+            "wrong_cls": 2190,
+            "loc_err": 8018,
+            "fp_err": 6305,
+            "fn_err": 24420
+          }
+        }
+      },
+      "budget_40pct": {
+        "A_raw_conf": {
+          "review_imgs": 2698,
+          "auto_imgs": 3802,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 58.49,
+          "error_recall_pct": 58.66,
+          "leakage_rate_pct": 46.46,
+          "auto_accept_precision_pct": 78.75,
+          "auto_accept_recall_pct": 63.77,
+          "leaked_breakdown": {
+            "wrong_cls": 1665,
+            "loc_err": 5288,
+            "fp_err": 4665,
+            "fn_err": 19755
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 2623,
+          "auto_imgs": 3877,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 59.65,
+          "error_recall_pct": 56.22,
+          "leakage_rate_pct": 45.07,
+          "auto_accept_precision_pct": 79.47,
+          "auto_accept_recall_pct": 64.86,
+          "leaked_breakdown": {
+            "wrong_cls": 1823,
+            "loc_err": 5625,
+            "fp_err": 4905,
+            "fn_err": 20869
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 2789,
+          "auto_imgs": 3711,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 57.09,
+          "error_recall_pct": 60.24,
+          "leakage_rate_pct": 42.78,
+          "auto_accept_precision_pct": 79.65,
+          "auto_accept_recall_pct": 67.51,
+          "leaked_breakdown": {
+            "wrong_cls": 1634,
+            "loc_err": 5902,
+            "fp_err": 4629,
+            "fn_err": 18008
+          }
+        }
+      },
+      "budget_50pct": {
+        "A_raw_conf": {
+          "review_imgs": 3302,
+          "auto_imgs": 3198,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 49.2,
+          "error_recall_pct": 68.49,
+          "leakage_rate_pct": 46.0,
+          "auto_accept_precision_pct": 79.31,
+          "auto_accept_recall_pct": 63.95,
+          "leaked_breakdown": {
+            "wrong_cls": 1267,
+            "loc_err": 3881,
+            "fp_err": 3525,
+            "fn_err": 15241
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 3341,
+          "auto_imgs": 3159,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 48.6,
+          "error_recall_pct": 67.95,
+          "leakage_rate_pct": 44.35,
+          "auto_accept_precision_pct": 80.33,
+          "auto_accept_recall_pct": 65.11,
+          "leaked_breakdown": {
+            "wrong_cls": 1301,
+            "loc_err": 3948,
+            "fp_err": 3493,
+            "fn_err": 15579
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 3413,
+          "auto_imgs": 3087,
+          "total_imgs": 6500,
+          "workload_reduction_pct": 47.49,
+          "error_recall_pct": 69.92,
+          "leakage_rate_pct": 42.02,
+          "auto_accept_precision_pct": 80.19,
+          "auto_accept_recall_pct": 68.14,
+          "leaked_breakdown": {
+            "wrong_cls": 1222,
+            "loc_err": 4381,
+            "fp_err": 3545,
+            "fn_err": 13681
+          }
+        }
+      }
+    },
+    "kitti": {
+      "budget_30pct": {
+        "A_raw_conf": {
+          "review_imgs": 97,
+          "auto_imgs": 1403,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 93.53,
+          "error_recall_pct": 14.33,
+          "leakage_rate_pct": 87.74,
+          "auto_accept_precision_pct": 49.76,
+          "auto_accept_recall_pct": 70.74,
+          "leaked_breakdown": {
+            "wrong_cls": 374,
+            "loc_err": 1877,
+            "fp_err": 4403,
+            "fn_err": 1520
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 131,
+          "auto_imgs": 1369,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 91.27,
+          "error_recall_pct": 17.93,
+          "leakage_rate_pct": 86.47,
+          "auto_accept_precision_pct": 50.21,
+          "auto_accept_recall_pct": 71.01,
+          "leaked_breakdown": {
+            "wrong_cls": 362,
+            "loc_err": 1794,
+            "fp_err": 4219,
+            "fn_err": 1455
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 261,
+          "auto_imgs": 1239,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 82.6,
+          "error_recall_pct": 23.76,
+          "leakage_rate_pct": 84.86,
+          "auto_accept_precision_pct": 50.91,
+          "auto_accept_recall_pct": 71.77,
+          "leaked_breakdown": {
+            "wrong_cls": 319,
+            "loc_err": 1753,
+            "fp_err": 3861,
+            "fn_err": 1341
+          }
+        }
+      },
+      "budget_40pct": {
+        "A_raw_conf": {
+          "review_imgs": 165,
+          "auto_imgs": 1335,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 89.0,
+          "error_recall_pct": 22.5,
+          "leakage_rate_pct": 84.77,
+          "auto_accept_precision_pct": 50.86,
+          "auto_accept_recall_pct": 71.23,
+          "leaked_breakdown": {
+            "wrong_cls": 353,
+            "loc_err": 1683,
+            "fp_err": 3966,
+            "fn_err": 1392
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 221,
+          "auto_imgs": 1279,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 85.27,
+          "error_recall_pct": 26.88,
+          "leakage_rate_pct": 82.74,
+          "auto_accept_precision_pct": 51.62,
+          "auto_accept_recall_pct": 71.43,
+          "leaked_breakdown": {
+            "wrong_cls": 333,
+            "loc_err": 1623,
+            "fp_err": 3689,
+            "fn_err": 1331
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 396,
+          "auto_imgs": 1104,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 73.6,
+          "error_recall_pct": 34.11,
+          "leakage_rate_pct": 81.81,
+          "auto_accept_precision_pct": 52.18,
+          "auto_accept_recall_pct": 72.77,
+          "leaked_breakdown": {
+            "wrong_cls": 274,
+            "loc_err": 1540,
+            "fp_err": 3311,
+            "fn_err": 1162
+          }
+        }
+      },
+      "budget_50pct": {
+        "A_raw_conf": {
+          "review_imgs": 256,
+          "auto_imgs": 1244,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 82.93,
+          "error_recall_pct": 31.85,
+          "leakage_rate_pct": 81.14,
+          "auto_accept_precision_pct": 52.28,
+          "auto_accept_recall_pct": 71.83,
+          "leaked_breakdown": {
+            "wrong_cls": 325,
+            "loc_err": 1500,
+            "fp_err": 3428,
+            "fn_err": 1249
+          }
+        },
+        "B_platt_only": {
+          "review_imgs": 319,
+          "auto_imgs": 1181,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 78.73,
+          "error_recall_pct": 35.52,
+          "leakage_rate_pct": 79.08,
+          "auto_accept_precision_pct": 53.09,
+          "auto_accept_recall_pct": 72.21,
+          "leaked_breakdown": {
+            "wrong_cls": 301,
+            "loc_err": 1470,
+            "fp_err": 3192,
+            "fn_err": 1189
+          }
+        },
+        "C_platt_5flags": {
+          "review_imgs": 540,
+          "auto_imgs": 960,
+          "total_imgs": 1500,
+          "workload_reduction_pct": 64.0,
+          "error_recall_pct": 46.25,
+          "leakage_rate_pct": 77.19,
+          "auto_accept_precision_pct": 54.11,
+          "auto_accept_recall_pct": 74.3,
+          "leaked_breakdown": {
+            "wrong_cls": 231,
+            "loc_err": 1274,
+            "fp_err": 2682,
+            "fn_err": 941
+          }
+        }
+      }
+    }
+  },
+  "kitti_new_bdd_classes_discovered": {
+    "traffic sign": 1555,
+    "traffic light": 494,
+    "bus": 173,
+    "bike": 422,
+    "motor": 3
+  }
+}
