@@ -8,11 +8,11 @@ Bối cảnh: chính sách C (confidence đã hiệu chỉnh + 5 cờ) được 
 
 | Mã | Mục tiêu | Thước đo (đơn vị) | Đề xuất | Lý do |
 | --- | --- | --- | --- | --- |
-| O2 | Vẫn bắt được lỗi | Error recall = lỗi nằm trong hàng đợi / tổng lỗi (lỗi tính theo vật thể, 4 loại gồm vật thể sót), EVAL-BDD | **≥ 90%** | Mục tiêu chính của review rủi ro: bỏ sót > 10% lỗi thì không thay được review 100%. |
-| O1 | Giảm khối lượng review | 1 − ảnh review / tổng ảnh, đo tại điểm vận hành τ\* chọn trên CALIB, EVAL-BDD | **≥ 25%** | Cờ được gộp theo ảnh (1 cờ là cả ảnh vào hàng đợi) và cờ class hiếm luôn đẩy ảnh vào review, nên tỷ lệ giảm sẽ không quá cao. 25% là mức sàn còn có ý nghĩa về công. |
+| O2 | Vẫn bắt được lỗi | Error recall = lỗi nằm trong hàng đợi / tổng lỗi (lỗi tính theo vật thể, 4 loại gồm vật thể sót), EVAL-BDD | **___** | Mục tiêu chính của review rủi ro: bỏ sót quá ___ lỗi thì không thay được review 100%. |
+| O1 | Giảm khối lượng review | 1 − ảnh review / tổng ảnh, đo tại điểm vận hành τ\* chọn trên CALIB, EVAL-BDD | **___** | Cờ được gộp theo ảnh (1 cờ là cả ảnh vào hàng đợi) và cờ class hiếm luôn đẩy ảnh vào review, nên tỷ lệ giảm sẽ không quá cao. ___ là mức sàn còn có ý nghĩa về công. |
 | SC | C tốt hơn B | Error recall của C ≥ B ở cùng % review (đường cong) | **C ≥ B** trên BDD | Đã chốt trong Charter. KITTI báo như phát hiện, không tính đạt/trượt. |
-| O4 | Chất lượng không giảm | Lỗi lọt = lỗi trong phần tự chấp nhận / số vật thể GT trong phần tự chấp nhận (theo vật thể), kèm CI 95% | **≤ 3%** (ước lượng điểm), EVAL-BDD | Charter đã ghi 3%; notebook hiện tính đúng công thức này. |
-| C1 | Spot-check | Lấy mẫu ngẫu nhiên **5% số ảnh tự chấp nhận** (không bao giờ 0), ước p̂ theo vật thể, CI 95% Wald | **Siết τ\* khi cận trên CI 95% > 3%** | Thận trọng hơn so p̂: chỉ cần chưa chắc dưới 3% là siết. Code mô phỏng 5.2.1 đang dùng đúng quy tắc này. |
+| O4 | Chất lượng không giảm | Lỗi lọt = lỗi trong phần tự chấp nhận / số vật thể GT trong phần tự chấp nhận (theo vật thể), kèm CI 95% | **___** (ước lượng điểm), EVAL-BDD | Charter đã ghi ___; notebook hiện tính đúng công thức này. |
+| C1 | Spot-check | Lấy mẫu ngẫu nhiên **___ số ảnh tự chấp nhận** (không bao giờ 0), ước p̂ theo vật thể, CI 95% Wald | **Siết τ\* khi cận trên CI 95% > ___** | Thận trọng hơn so p̂: chỉ cần chưa chắc dưới ___ là siết. Code mô phỏng 5.2.1 đang dùng đúng quy tắc này. |
 | O3 | Confidence đáng tin | ECE trước/sau temperature scaling | Sau < trước trên EVAL | Đã chốt trong Charter. |
 
 
