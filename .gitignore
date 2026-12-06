@@ -27,6 +27,8 @@ checkpoints*/
 runs*/
 *.pt
 *.pth
+*.mp4
+clip/
 !models/**/*.pt
 models/raw_weight/sam3.pt
 !kaggle/*.ipynb
