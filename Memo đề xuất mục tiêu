@@ -1,0 +1,25 @@
+# Memo đề xuất mục tiêu số (WBS 1.1.3)
+
+Gửi: Mentor · Ngày: 06/12/2026 · Cần mentor chốt trước khi chạy benchmark EVAL (5.1.1, dự kiến 08/12)
+
+Bối cảnh: chính sách C (confidence đã hiệu chỉnh + 5 cờ) được so với A (review 100%) và B (confidence thô) trên EVAL 8k, báo riêng BDD và KITTI. Nhóm xin chốt các số dưới đây TRƯỚC khi thấy kết quả, để không chỉnh mục tiêu theo kết quả (RULE-04).
+
+## Đề xuất
+
+| Mã | Mục tiêu | Thước đo (đơn vị) | Đề xuất | Lý do |
+| --- | --- | --- | --- | --- |
+| O2 | Vẫn bắt được lỗi | Error recall = lỗi nằm trong hàng đợi / tổng lỗi (lỗi tính theo vật thể, 4 loại gồm vật thể sót), EVAL-BDD | **≥ 90%** | Mục tiêu chính của review rủi ro: bỏ sót > 10% lỗi thì không thay được review 100%. |
+| O1 | Giảm khối lượng review | 1 − ảnh review / tổng ảnh, đo tại điểm vận hành τ\* chọn trên CALIB, EVAL-BDD | **≥ 25%** | Cờ được gộp theo ảnh (1 cờ là cả ảnh vào hàng đợi) và cờ class hiếm luôn đẩy ảnh vào review, nên tỷ lệ giảm sẽ không quá cao. 25% là mức sàn còn có ý nghĩa về công. |
+| SC | C tốt hơn B | Error recall của C ≥ B ở cùng % review (đường cong) | **C ≥ B** trên BDD | Đã chốt trong Charter. KITTI báo như phát hiện, không tính đạt/trượt. |
+| O4 | Chất lượng không giảm | Lỗi lọt = lỗi trong phần tự chấp nhận / số vật thể GT trong phần tự chấp nhận (theo vật thể), kèm CI 95% | **≤ 3%** (ước lượng điểm), EVAL-BDD | Charter đã ghi 3%; notebook hiện tính đúng công thức này. |
+| C1 | Spot-check | Lấy mẫu ngẫu nhiên **5% số ảnh tự chấp nhận** (không bao giờ 0), ước p̂ theo vật thể, CI 95% Wald | **Siết τ\* khi cận trên CI 95% > 3%** | Thận trọng hơn so p̂: chỉ cần chưa chắc dưới 3% là siết. Code mô phỏng 5.2.1 đang dùng đúng quy tắc này. |
+| O3 | Confidence đáng tin | ECE trước/sau temperature scaling | Sau < trước trên EVAL | Đã chốt trong Charter. |
+
+## Hai điểm xin mentor xác nhận
+
+1. **Con số 3% nghĩa là gì?** Nhóm đề xuất: một ngưỡng duy nhất 3%, tính theo **vật thể** (không theo ảnh), mẫu số là **số vật thể GT trong phần tự chấp nhận**. Dùng ở 3 chỗ: (a) chọn τ\* trên CALIB (τ thấp nhất có lỗi lọt ≤ 3%), (b) trần O4 trên EVAL, (c) ngưỡng kích hoạt spot-check (cận trên CI). Lưu ý: Charter/BRD đang ghi mẫu số là "tổng nhãn cuối" (cả ảnh đã review), sẽ cho số nhỏ hơn và dễ đạt hơn; nhóm đề xuất dùng mẫu số của phần tự chấp nhận vì khắt khe hơn và khớp code.
+2. **Vòng siết τ\* khi lỗi lọt > 3%.** Đề xuất: khi kích hoạt, tăng τ\* thêm 0,05 (tối đa 0,95), lưu thành policy version mới, ghi decision log, chạy lại spot-check trên PILOT; **không** chạy lại EVAL và không đổi số O1/O2 đã chốt. Mentor xác nhận cách siết này (bước cố định 0,05) hay muốn chọn lại τ\* trên CALIB với trần chặt hơn.
+
+Xác nhận thêm: đơn vị review = ảnh; A = review 100%, B = confidence thô, C = hiệu chỉnh + 5 cờ.
+
+Sau khi mentor trả lời, Chi ghi số chốt vào `docs/decision_log.md` có ngày (WBS 1.1.4).
