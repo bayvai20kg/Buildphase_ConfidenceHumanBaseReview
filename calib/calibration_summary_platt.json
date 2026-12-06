@@ -1,0 +1,14 @@
+{
+  "num_images": 4000,
+  "num_boxes_conf_ge_025": 80923,
+  "ece_raw": 0.1756,
+  "temp_scaling": {
+    "T_star": 0.6647,
+    "ece": 0.1539
+  },
+  "platt_scaling": {
+    "T_star": 0.7059,
+    "b_star": 0.9618,
+    "ece": 0.0055
+  }
+}
