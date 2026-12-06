@@ -34,16 +34,15 @@ flowchart TD
     F --> G
     G -. "Tinh chỉnh Policy v0 -> v1 (chỉ trên EVAL)" .-> D
 
-    E -. "PILOT Hold-out (khóa cứng v1)" .-> H["6. Pilot người thật trên CVAT (10-100 ảnh)<br/>Log giây/ảnh -> Estimator (phút công, số người, MAPE)"]
-    F -. "Production: lấy mẫu 5%" .-> I["Spot-check Audit (Wald CI 95%)<br/>Vượt trần -> Hạ tau_risk (x0.85)"]
-    I -. "Safety Feedback Loop" .-> D
+    E -. "Áp dụng Policy final (KHÔNG chỉnh sửa)" .-> H["6. PILOT (8k ảnh): Đo số liệu báo cáo cuối<br/>+ Bấm giờ người thật CVAT (10-100 ảnh) -> Estimator (phút công, số người, MAPE)"]
+    F -. "Vận hành Production thực tế (sau triển khai)" .-> I["Giám sát Spot-check 5% (Wald CI 95%)<br/>Chỉ siết tau trong Production nếu lỗi lọt vượt trần"]
 ```
 
 ### Vai trò của 4 tập dữ liệu (`OVERLAP = 0`, `bad_boxes = 0` qua [scripts/verify_dataset.py](scripts/verify_dataset.py)):
 1. **`train/` (2,000 ảnh BDD100K — 36,092 boxes):** `1,400 train + 400 test` (AL Pool: `180 -> 540 -> 1,080 -> 1,800` ảnh) + `200 val`.
 2. **`calib/` (4,000 ảnh BDD100K — 96,973 boxes):** Fit **Platt Scaling (`T*, b*`)**, đo **ECE**, vẽ Reliability Diagram và khóa phân vị ngưỡng cắt `CUTOFFS_V1`.
 3. **`eval/` (6,500 BDD + 1,500 KITTI — 169,004 boxes):** Kiểm chứng **O3**, benchmark **A / B / C**, chẩn đoán *Density Bias*, chạy **Ablation Study** để nâng cấp **`Policy v0 -> v1`** ($\alpha = 0.60$).
-4. **`pilot/` (6,500 BDD + 1,500 KITTI — 168,434 boxes):** Tập **Hold-out** khóa cứng `Policy v1` để báo cáo nghiệm thu cuối, xuất `cvat_pilot_sample_100_coco.json` cho Pilot bấm giờ người thật trên CVAT + **5% Audit CI 95%**.
+4. **`pilot/` (6,500 BDD + 1,500 KITTI — 168,434 boxes):** **KHÔNG tinh chỉnh Policy nữa** — chỉ chạy đúng **1 bộ `Policy final`** đã chốt từ `EVAL` để đo số liệu báo cáo cuối cùng, kiểm chứng Spot-check 5% và xuất `cvat_pilot_sample_100_coco.json` cho Pilot bấm giờ người thật trên CVAT tính Estimator.
 
 ---
 

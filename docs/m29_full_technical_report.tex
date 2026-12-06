@@ -659,19 +659,19 @@ KITTI   & \texttt{Policy v0} ($\alpha=0.00$, $\tau=9.46$)   & 88.20\% & 22.19\% 
 }{}
 
 % ==============================================================================
-\section{Kế hoạch Chạy Hold-out \texttt{PILOT} (8,000 Ảnh), Audit 5\% và Tổ chức Mã nguồn}
+\section{Kế hoạch Đo Số liệu Báo cáo Cuối trên \texttt{PILOT} (8,000 Ảnh), Bấm giờ CVAT và Tổ chức Mã nguồn}
 % ==============================================================================
 
-\provisionalbox{Bộ tham số \texttt{Policy v1} ($\alpha=0.60$, $T^*=0.7059$, $b^*=+0.9618$, $\tau_C^*=1.4893$) đã được \textbf{khóa cứng} từ \texttt{CALIB} và \texttt{EVAL}. Chỉ còn số liệu nghiệm thu trên tập Hold-out \texttt{PILOT} ($8{,}000$ ảnh) và kết quả bấm giờ người thật trên CVAT ($10\text{--}100$ ảnh) đang chờ thực thi bằng \texttt{kaggle/5\_pilot.ipynb}.}
+\provisionalbox{Bộ tham số \texttt{Policy final} (\texttt{Policy v1}: $\alpha=0.60$, $T^*=0.7059$, $b^*=+0.9618$, $\tau_C^*=1.4893$) đã được \textbf{chốt hoàn toàn} sau giai đoạn \texttt{EVAL}. Trên tập \texttt{PILOT} ($8{,}000$ ảnh), hệ thống \textbf{KHÔNG so sánh lại A/B/C và KHÔNG chỉnh sửa gì liên quan tới Policy nữa} — chỉ chạy đúng $1$ bộ \texttt{Policy final} để đo số liệu báo cáo cuối cùng và bấm giờ người thật trên CVAT ($10\text{--}100$ ảnh).}
 
-\subsection{Production 5\% Spot-check Audit (Wald CI 95\%), Safety Loop và Estimator (\texttt{PILOT})}
+\subsection{Đo Spot-check 5\% (Wald CI 95\%), Cơ chế Giám sát Production và Estimator (\texttt{PILOT})}
 \begin{enumerate}[leftmargin=1.6em]
-    \item \textbf{Khoảng tin cậy Wald 95\% trên mẫu Spot-check $5\%$ (ý tưởng tạm thời):}
+    \item \textbf{Khoảng tin cậy Wald 95\% trên mẫu Spot-check $5\%$ (và cơ chế Production sau triển khai):}
     Lấy ngẫu nhiên $\mathcal{S}_{5\%} \subset \mathcal{A}$ ($|\mathcal{S}_{5\%}| = \max(1, \lfloor 0.05|\mathcal{A}|\rfloor)$), gọi $n = \sum_{x \in \mathcal{S}_{5\%}} |G_x|$ và $\hat{p} = \frac{1}{n}\sum_{x \in \mathcal{S}_{5\%}} E_x$:
     \begin{equation}
         \operatorname{CI}_{95\%\text{ upper}} = \left(\hat{p} + 1.96\sqrt{\frac{\hat{p}(1 - \hat{p})}{n}}\right) \times 100\%.
     \end{equation}
-    Nếu $\operatorname{CI}_{95\%\text{ upper}} > \delta_{\max}$ (trần dự kiến $\delta_{\max} = 3.0\%$), cơ chế \textbf{Safety Feedback Loop} tạm thời siết ngưỡng:
+    Trên tập \texttt{PILOT}, phép đo này chỉ dùng để \textbf{ước lượng và báo cáo} sai số kiểm định mẫu $5\%$. Khi đưa hệ thống vào \textbf{vận hành Production thực tế dài hạn sau triển khai}, nếu $\operatorname{CI}_{95\%\text{ upper}} > \delta_{\max}$ (ví dụ trần $\delta_{\max} = 3.0\%$), cơ chế \textbf{Production Safety Feedback Loop} mới tự động siết ngưỡng cho các lô dữ liệu mới về sau:
     \begin{equation}
         \tau_{\text{risk, new}}^* = \max\!\big(1.0,\; 0.85 \times \tau_{\text{risk}}^*\big).
     \end{equation}
@@ -689,10 +689,10 @@ KITTI   & \texttt{Policy v0} ($\alpha=0.00$, $\tau=9.46$)   & 88.20\% & 22.19\% 
 \subsection{Quy trình Bước cuối (\texttt{PILOT} Hold-out \& CVAT Timing)}
 \begin{enumerate}[leftmargin=1.6em]
     \item \textbf{Chạy \texttt{kaggle/5\_pilot.ipynb} trên $8{,}000$ ảnh \texttt{PILOT} ($6{,}500$ BDD + $1{,}500$ KITTI):}
-    Sử dụng nguyên bộ tham số \texttt{Policy v1} đã khóa cứng (tuyệt đối không tinh chỉnh lại trên \texttt{PILOT}) để xuất gói \texttt{/kaggle/working/pilot\_results.zip} gồm $5$ file:
+    Chỉ chạy đúng \textbf{$1$ bộ \texttt{Policy final} duy nhất} ($\alpha=0.60, \tau_C^*=1.4893$, không chạy lại A/B/C và không chỉnh sửa Policy) để đo số liệu báo cáo cuối cùng và xuất gói \texttt{/kaggle/working/pilot\_results.zip} gồm $5$ file:
     \begin{itemize}
-        \item \texttt{pilot\_cache.json}: lưu cache kết quả suy luận $8{,}000$ ảnh Hold-out.
-        \item \texttt{pilot\_final\_report.json}: báo cáo cuối cùng tách riêng BDD \& KITTI (kiểm định \texttt{ECE O3} trên Hold-out, Pass\%, Error Recall, AutoPrec/AutoRec, Leakage 4 loại lỗi cho cả A/B/C, phát hiện lớp BDD-only trên KITTI và Production 5\% Audit CI 95\%).
+        \item \texttt{pilot\_cache.json}: lưu cache kết quả suy luận $8{,}000$ ảnh \texttt{PILOT}.
+        \item \texttt{pilot\_final\_report.json}: bảng số liệu báo cáo cuối cùng của \texttt{Policy final} tách riêng BDD \& KITTI (kiểm định \texttt{ECE}, Pass\%, Review\%, Error Recall, AutoPrec/AutoRec, Leakage 4 loại lỗi, phát hiện lớp BDD-only trên KITTI và đo mẫu Spot-check 5\% CI 95\%).
         \item \texttt{review\_queue\_pilot.json}: hàng đợi ưu tiên sắp xếp theo $S_C^{(v1)}$ giảm dần kèm thẻ \texttt{flags} cho từng ảnh.
         \item \texttt{cvat\_pilot\_sample\_100\_coco.json}: trích sẵn Top-$100$ ảnh rủi ro cao nhất đầu hàng đợi kèm pre-label box theo chuẩn COCO 1.0 để import thẳng vào CVAT.
         \item \texttt{cvat\_pilot\_timing\_log.csv}: bảng ghi log thời gian thực tế (\texttt{review\_sec}, \texttt{manual\_sec}) cho Top-$100$ ảnh Pilot.
