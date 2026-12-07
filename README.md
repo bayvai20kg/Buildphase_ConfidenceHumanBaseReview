@@ -71,7 +71,26 @@
 | **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.38% | 32.74% | 70.71% | 57.22% | 72.49% |
 | **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **64.03%** | **34.02%** | **68.50%** | **58.07%** | **73.67%** |
 
+> **Lưu ý KITTI:** Khi cùng % review, thứ tự trên KITTI **đảo ngược: A > B > C** ở cả 30/40/50% (bảng đủ 3 mức trong [eval_summary.md](results/eval/eval_summary.md)). Có hai nguyên nhân:
+> - Platt học trên BDD bị ngược dấu khi chuyển miền: fit lại trên KITTI cho `b ≈ −2.0`, còn BDD là `+0.96`.
+> - ~76% FP trên KITTI là box cao dưới 25px, loại vật thể mà KITTI không gán nhãn.
+>
+> Trần lý thuyết (biết trước GT) ở 40% là `68.39%`, nên cả 3 policy đều đã gần trần. Đúng như Memo, KITTI được báo cáo như **phát hiện về domain shift**, không tính đạt/trượt.
+
 ![Fair Equal-Budget Benchmark](results/eval/eval_fair_comparison.png)
+
+### D. Đối chiếu mục tiêu (Memo WBS 1.1.3)
+
+| Mã | Tiêu chí | Kết quả `EVAL-BDD` | Trạng thái |
+|---|---|---|---|
+| O3 | ECE sau < trước | `0.1761 -> 0.0046` | **Đạt** |
+| SC | ER của C ≥ ER của confidence thô ở cùng % review | C `58.31%` vs A `56.94%` (40%); C cao nhất ở cả 30/40/50% | **Đạt** |
+| O1 | Workload reduction tại τ* | `60%` (budget 40%) | Chờ mentor chốt ngưỡng |
+| O2 | Error recall | `58.31%` | Chờ mentor chốt ngưỡng |
+| O4 | Lỗi lọt (theo vật thể, phần tự chấp nhận) | AutoErrRate `46.32%`; Final leakage `19.91%` | Chờ mentor chốt ngưỡng |
+| C1 | Trần cận trên CI 95% của spot-check | — | Chờ mentor chốt (trần `3%` trong config là chưa thực tế khi AutoErrRate ~46%) |
+
+> Tên chính sách trong repo khác với Memo: **A (repo, conf thô) = B (Memo)**; Memo gọi A là "review 100%".
 
 ---
 

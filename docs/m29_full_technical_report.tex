@@ -370,7 +370,7 @@ với bộ trọng số khởi tạo tạm thời \texttt{v0}: $w_{\text{low}} =
 
 \begin{table}[H]
 \centering
-\caption{Bảng tham số 5 cờ của \texttt{Policy v0} (nền tảng cho \texttt{Policy v1}) lưu tại \texttt{results/calib/review\_policy\_config.json}.}
+\caption{Bảng tham số 5 cờ của \texttt{Policy final} (Expected-Error \texttt{SUM} 5-Flag) lưu tại \texttt{results/calib/review\_policy\_config.json}.}
 \label{tab:full_policy_5flags}
 \begin{tabularx}{\textwidth}{r l X r X}
 \toprule
@@ -467,7 +467,14 @@ Gọi $\mathcal{R}$ là nhánh \textbf{Human Review} (giả lập người sửa
     \operatorname{AutoPrec} = \frac{\sum_{x \in \mathcal{A}} \text{tp}_x}{\sum_{x \in \mathcal{A}} |H_x|} \times 100\%, \quad
     \operatorname{AutoRec} = \frac{\sum_{x \in \mathcal{A}} \text{tp}_x}{\sum_{x \in \mathcal{A}} |G_x|} \times 100\%.
 \end{align}
-\emph{Trong đó:} $N_{\text{imgs}}$ là tổng số ảnh trong domain đang đánh giá ($6{,}500$ với BDD hoặc $1{,}500$ với KITTI); $|\mathcal{R}|, |\mathcal{A}|$ là số ảnh vào nhánh Review và nhánh Auto-Accept; $\operatorname{Error\ Recall}$ là tỷ lệ lỗi bắt được trong hàng đợi review; $\operatorname{Final\ Dataset\ Leakage}$ là tỷ lệ lỗi còn sót lại trên \textbf{toàn bộ Bộ nhãn cuối} (nhánh $\mathcal{R}$ đã sửa sạch + nhánh $\mathcal{A}$ tự chấp nhận, tính trên tổng vật thể GT của toàn tập $\mathcal{R} \cup \mathcal{A}$); $\operatorname{Auto\text{-}Accept\ Error\ Rate}$ là mật độ lỗi tính riêng trong nhóm $\mathcal{A}$; $\operatorname{AutoPrec}$ và $\operatorname{AutoRec}$ đo độ chính xác và độ phủ của nhóm tự chấp nhận.
+\emph{Trong đó (chú thích đầy đủ từng ký hiệu và phép tổng):}
+\begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
+    \item $x$: một bức ảnh cụ thể trong tập đánh giá; $N_{\text{imgs}}$: tổng số ảnh của domain đang xét ($6{,}500$ với BDD100K hoặc $1{,}500$ với KITTI).
+    \item $\mathcal{R}$ (\emph{Review set}) và $\mathcal{A}$ (\emph{Auto-Accept set}): lần lượt là tập ảnh bị chặn đẩy sang người sửa (giả lập sửa sạch $100\%$ về đúng GT) và tập ảnh tự chấp nhận (giữ nguyên nhãn AI dự đoán), thỏa $|\mathcal{R}| + |\mathcal{A}| = N_{\text{imgs}}$.
+    \item $E_x = \text{wrong\_cls}_x + \text{loc\_err}_x + \text{fp\_err}_x + \text{fn\_err}_x$: tổng $4$ loại lỗi trên ảnh $x$; $|G_x|$: tổng số vật thể Ground Truth thật trên ảnh $x$; $|H_x|$: tổng số box chính ($\text{conf} \ge 0.25$) AI dự đoán trên ảnh $x$; $\text{tp}_x$: số box AI dự đoán đúng hoàn toàn ($\operatorname{IoU} \ge 0.50$ và đúng lớp) trên ảnh $x$.
+    \item $\sum_{x \in \mathcal{R}} E_x$: tổng số lỗi nằm trong nhánh Review (số lỗi bắt được để người sửa); $\sum_{x \in \mathcal{A}} E_x$: tổng số lỗi bị lọt vào nhánh Auto-Accept; $\sum_{x \in \mathcal{R} \cup \mathcal{A}} E_x$: tổng số lỗi của toàn tập trước khi review.
+    \item $\sum_{x \in \mathcal{R} \cup \mathcal{A}} |G_x|$: tổng số vật thể GT của toàn bộ tập ảnh (mẫu số của $\operatorname{Final\ Dataset\ Leakage}$ — phản ánh tỷ lệ lỗi còn sót lại trong \textbf{Bộ nhãn cuối}); $\sum_{x \in \mathcal{A}} |G_x|$ và $\sum_{x \in \mathcal{A}} |H_x|$: tổng số vật thể GT và tổng số box AI vẽ tính \textbf{riêng trong nhánh Auto-Accept} (mẫu số của $\operatorname{Auto\text{-}Accept\ Error\ Rate}$, $\operatorname{AutoRec}$ và $\operatorname{AutoPrec}$).
+\end{itemize}
 
 \subsection{Kết quả Benchmark Công bằng tại Đúng cùng \% Review (\texttt{results/eval/eval\_final\_report.json})}
 Để tránh sai lệch logic khi một chính sách đẩy nhiều ảnh hơn vào review (tự nhiên bắt được nhiều lỗi hơn), cả $3$ chính sách \textbf{A (\texttt{raw})}, \textbf{B (\texttt{platt})} và \textbf{C (\texttt{platt + 5 flags})} được so sánh tại \textbf{đúng bằng nhau số lượng ảnh review} ($30\%$, $40\%$, $50\%$). Kết quả kiểm chứng trên $8{,}000$ ảnh \texttt{EVAL}:
@@ -480,7 +487,8 @@ Gọi $\mathcal{R}$ là nhánh \textbf{Human Review} (giả lập người sửa
         \item Trên \texttt{EVAL-KITTI} ($5$ lớp chung): \texttt{SUM} ($\alpha=0$) đạt $\operatorname{ErrRecall}=\mathbf{64.03\%}$, $\operatorname{FinalLeak}=\mathbf{34.02\%}$ — vượt trội $\alpha=0.60$ ($58.13\%$ / $39.60\%$) tới $\mathbf{+5.90\%}$.
     \end{itemize}
     Nguyên nhân toán học: tổng số lỗi $E_x$ của một ảnh tỷ lệ thuận trực tiếp với số lượng vật thể trong ảnh, nên tổng lỗi kỳ vọng \texttt{SUM} phản ánh chính xác nhất giá trị của từng ảnh review.
-    \item \textbf{Chính sách C thắng sạch A và B ở mọi mốc ngân sách trên \texttt{EVAL-BDD}:} Tại mức $40\%$ review (Pass $60\%$), Chính sách C cắt $\operatorname{Final\ Dataset\ Leakage}$ từ mức gốc $47.76\%$ (không review) xuống chỉ còn $\mathbf{19.91\%}$ (loại bỏ $\mathbf{58.31\%}$ tổng số lỗi, cao hơn chọn ngẫu nhiên $+18.31\%$).
+    \item \textbf{Trên \texttt{EVAL-BDD}, Chính sách C có $\operatorname{Error\ Recall}$ cao nhất ở cả $3$ mốc ngân sách (Đạt tiêu chí SC):} $46.23\% / 58.31\% / 69.10\%$ so với B $44.87\% / 57.00\% / 68.03\%$ và A $44.90\% / 56.94\% / 67.86\%$. Tại mức $40\%$ review (Pass $60\%$), C cắt $\operatorname{Final\ Dataset\ Leakage}$ từ mức gốc $47.76\%$ (không review) xuống $\mathbf{19.91\%}$ (bắt $\mathbf{58.31\%}$ tổng số lỗi, cao hơn chọn ngẫu nhiên $+18.31\%$). Lưu ý mức chênh với A/B chỉ khoảng $1.1\text{--}1.4$ điểm, và ở $40\%$ thì $\operatorname{AutoPrec}$ của B ($78.34\%$) nhỉnh hơn C ($78.28\%$).
+    \item \textbf{Trên \texttt{EVAL-KITTI} ($5$ lớp chung), thứ tự đảo ngược: A $>$ B $>$ C ở cả $3$ mốc} ($\operatorname{Error\ Recall}$ tại $40\%$: A $66.07\%$, B $65.38\%$, C $64.03\%$). Nguyên nhân: Platt học trên BDD bị ngược dấu khi chuyển miền (fit lại trên KITTI cho $b \approx -2.0$ thay vì $+0.96$), và phần lớn lỗi KITTI là FP box nhỏ hơn $25$ px mà quy ước KITTI không gán nhãn, nên các cờ thiết kế cho BDD (\texttt{n\_low}, \texttt{n\_tiny}) ít giá trị. Đúng theo Memo, kết quả KITTI được báo cáo như một \emph{phát hiện về domain shift}, không tính đạt/trượt; trần lý thuyết (biết trước GT) tại $40\%$ là $68.39\%$, nên cả $3$ chính sách đều đã gần trần.
 \end{enumerate}
 
 \begin{table}[H]
@@ -530,27 +538,27 @@ chung)  & 40\% (600 ảnh) — A (\texttt{raw})       & 66.07\% & 32.08\% & 74.7
 \textbf{Kết luận chốt \texttt{Policy final} từ \texttt{EVAL}:} Toàn bộ tham số \textbf{Expected-Error \texttt{SUM} 5-Flag} ($T^*=0.7059, b^*=+0.9618$, ngưỡng khóa trên BDD $\tau_C^* = 9.4553$ ứng với Budget $40\%$, và lọc chặt $5$ lớp chung trên KITTI) được \textbf{khóa cứng} tại \texttt{results/calib/review\_policy\_config.json} để mang sang tập \texttt{PILOT}.
 
 \subsection{Kiểm chứng Trực quan 5 Ảnh Bị Chặn (\texttt{Human Review}) so với Ground Truth}
-Để kiểm chứng bằng mắt thường xem các ảnh bị \texttt{Policy v1} chặn lại ($S_C^{(v1)} \ge 1.4893$) có thực sự chứa lỗi nghiêm trọng hay không, nhóm xuất $5$ ảnh so sánh trực quan (trái: \textbf{Ground Truth}, phải: \textbf{Pre-label kèm phân loại lỗi} tại \texttt{results/eval/v1\_density\_norm/visual\_rejected/}):
+Để kiểm chứng bằng mắt thường, nhóm xuất $5$ ảnh so sánh trực quan (trái: \textbf{Ground Truth}, phải: \textbf{Pre-label kèm phân loại lỗi}) tại \texttt{results/eval/v1\_density\_norm/visual\_rejected/}. Các ảnh này được chọn trong lần chạy thử biến thể chuẩn hóa mật độ trước đó; điểm rủi ro dưới đây đã được \textbf{tính lại theo \texttt{Policy final}} ($S_C$ dạng \texttt{SUM}, $\tau_{\text{BDD}}^* = 9.4553$; KITTI chỉ $5$ lớp chung, review top $40\%$):
 \begin{enumerate}[leftmargin=1.6em]
-    \item \textbf{Ca bỏ sót vật thể xa mật độ cao (\texttt{4d414fe7-c77f11a1.jpg}, BDD100K, $\text{risk}=3.05$):} Kích hoạt \texttt{low\_confidence}, \texttt{abnormal\_size} ($n_{\text{tiny}}=7$), \texttt{false\_negative\_risk} ($n_{\text{low}}=24$). GT có $42$ box (hàng xe đỗ xa dọc đường), pre-label chỉ chắc chắn vẽ $19$ box ($\text{TP}=15$, $\text{LocErr}=4$, $\text{FN}=24$); cờ $n_{\text{low}}=24$ đã phát hiện chính xác nguy cơ bỏ sót nặng.
-    \item \textbf{Ca kích hoạt đủ cả 5 cờ \& nhầm lớp nặng (\texttt{2954b457-c58e8b45.jpg}, BDD100K, $\text{risk}=2.54$):} Kích hoạt đồng thời cả $5$ cờ ($n_{\text{ov}}=2, n_{\text{rare}}=4, n_{\text{low}}=13$). Model đoán nhầm xe buýt giữa đường thành \texttt{truck 0.95} và bỏ sót \texttt{motor}, \texttt{rider}, \texttt{bike} ($\text{TP}=5$, $\text{WrongCls}=7$, $\text{LocErr}=2$, $\text{FN}=7$).
-    \item \textbf{Ca ban đêm nhiễu FP \& lệch box (\texttt{8fddb311-28385205.jpg}, BDD100K, $\text{risk}=2.44$):} Kích hoạt $4$ cờ ($n_{\text{tiny}}=9, n_{\text{rare}}=2, n_{\text{low}}=11$). Model bỏ sót xe \texttt{bus} lớn mờ mép trái và \texttt{bike} mép phải, đồng thời sinh $8$ box FP và $4$ box lệch trên cụm đèn/biển báo xa ($\text{TP}=8, \text{FP}=8, \text{LocErr}=4, \text{FN}=8$).
-    \item \textbf{Ca sát ngưỡng cận biên (\texttt{2890344b-4377e24b.jpg}, BDD100K, $\text{risk}=1.56 \ge 1.4893$):} Dù chỉ vượt ngưỡng cắt $0.07$ điểm, ảnh vẫn sót xe \texttt{bus} lớn sau hàng cọc cam bên phải cùng nhóm người đi bộ xa ($\text{TP}=7, \text{WrongCls}=4, \text{LocErr}=4, \text{FP}=1, \text{FN}=15$), chứng tỏ ngưỡng $\tau_C^*=1.4893$ chặn rất trúng.
-    \item \textbf{Ca Cross-Domain Shift (\texttt{kitti\_train\_001207.png}, KITTI, $\text{risk}=2.67$):} Kích hoạt $4$ cờ ($n_{\text{ov}}=1, n_{\text{rare}}=9, n_{\text{low}}=17$). Bắt đúng $5/6$ GT ($\text{FN}=0$) nhưng có $3$ lệch box \texttt{rider} và $4$ FP người ngồi xa không nằm trong GT KITTI; đồng thời trực quan hóa rõ việc model phát hiện thêm nhiều xe đạp (\texttt{bike}, viền xanh lơ \texttt{BDD\_ONLY}) vốn không có trong hệ nhãn gốc KITTI.
+    \item \textbf{Ca bỏ sót vật thể xa mật độ cao (\texttt{4d414fe7-c77f11a1.jpg}, BDD100K, $S_C=17.84$, top $4.7\%$ — bị chặn):} Kích hoạt \texttt{low\_confidence}, \texttt{abnormal\_size} ($n_{\text{tiny}}=7$), \texttt{false\_negative\_risk} ($n_{\text{low}}=24$). GT có $42$ box (hàng xe đỗ xa dọc đường), pre-label chỉ chắc chắn vẽ $19$ box ($\text{TP}=15$, $\text{LocErr}=4$, $\text{FN}=24$); cờ $n_{\text{low}}=24$ đã phát hiện chính xác nguy cơ bỏ sót nặng.
+    \item \textbf{Ca kích hoạt đủ cả 5 cờ \& nhầm lớp nặng (\texttt{2954b457-c58e8b45.jpg}, BDD100K, $S_C=12.39$, top $22.4\%$ — bị chặn):} Kích hoạt đồng thời cả $5$ cờ ($n_{\text{ov}}=2, n_{\text{rare}}=4, n_{\text{low}}=13$). Model đoán nhầm xe buýt giữa đường thành \texttt{truck 0.95} và bỏ sót \texttt{motor}, \texttt{rider}, \texttt{bike} ($\text{TP}=5$, $\text{WrongCls}=7$, $\text{LocErr}=2$, $\text{FN}=7$).
+    \item \textbf{Ca ban đêm nhiễu FP \& lệch box (\texttt{8fddb311-28385205.jpg}, BDD100K, $S_C=14.69$, top $12.6\%$ — bị chặn):} Kích hoạt $4$ cờ ($n_{\text{tiny}}=9, n_{\text{rare}}=2, n_{\text{low}}=11$). Model bỏ sót xe \texttt{bus} lớn mờ mép trái và \texttt{bike} mép phải, đồng thời sinh $8$ box FP và $4$ box lệch trên cụm đèn/biển báo xa ($\text{TP}=8, \text{FP}=8, \text{LocErr}=4, \text{FN}=8$).
+    \item \textbf{Ca lọt lưới — giới hạn của Policy (\texttt{2890344b-4377e24b.jpg}, BDD100K, $S_C=8.22 < 9.4553$, xếp hạng $50.6\%$ — bị tự chấp nhận):} Ảnh có tới $24$ lỗi: sót xe \texttt{bus} lớn sau hàng cọc cam bên phải cùng nhóm người đi bộ xa ($\text{TP}=7, \text{WrongCls}=4, \text{LocErr}=4, \text{FP}=1, \text{FN}=15$). Model chỉ vẽ $16$ box với $9$ ứng viên mờ, nên tổng lỗi kỳ vọng thấp hơn ngưỡng. Đây là dạng lỗi Policy khó bắt: vật thể bị sót mà model không sinh ra cả candidate mờ, và là lý do cần Spot-check $5\%$ trên nhánh Auto-Accept.
+    \item \textbf{Ca Cross-Domain Shift (\texttt{kitti\_train\_001207.png}, KITTI, $S_C=9.73$ trên $5$ lớp chung, top $2.6\%$ — bị chặn):} Kích hoạt $4$ cờ ($n_{\text{ov}}=1$, $n_{\text{rare}}=2$ \texttt{rider}, $n_{\text{low}}=14$). Bắt đúng $5/6$ GT ($\text{FN}=0$) nhưng có $3$ lệch box \texttt{rider} và $4$ FP người ngồi xa không nằm trong GT KITTI; đồng thời trực quan hóa rõ việc model phát hiện thêm nhiều xe đạp (\texttt{bike}, viền xanh lơ \texttt{BDD\_ONLY}) vốn không có trong hệ nhãn gốc KITTI.
 \end{enumerate}
 
 \IfFileExists{02_bdd_rare_overlap_wrongcls_2954b457-c58e8b45.jpg}{
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{02_bdd_rare_overlap_wrongcls_2954b457-c58e8b45.jpg}
-    \caption{Minh họa trực quan ảnh bị \texttt{Policy v1} chặn (\texttt{Human Review}, đủ 5 cờ, $\text{risk}=2.54$): Trái — Ground Truth vs. Phải — Pre-label kèm phân loại lỗi.}
+    \caption{Minh họa trực quan ảnh bị \texttt{Policy final} chặn (\texttt{Human Review}, đủ 5 cờ, $S_C=12.39$): Trái — Ground Truth vs. Phải — Pre-label kèm phân loại lỗi.}
 \end{figure}
 }{}
 \IfFileExists{05_kitti_domain_shift_kitti_train_001207.jpg}{
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{05_kitti_domain_shift_kitti_train_001207.jpg}
-    \caption{Minh họa trực quan ảnh Cross-Domain \texttt{KITTI} bị \texttt{Policy v1} chặn ($\text{risk}=2.67$): phát hiện lỗi \texttt{LocErr}/\texttt{FP} và các lớp \texttt{BDD\_ONLY} mới (\texttt{bike}).}
+    \caption{Minh họa trực quan ảnh Cross-Domain \texttt{KITTI} bị \texttt{Policy final} chặn ($S_C=9.73$, $5$ lớp chung): phát hiện lỗi \texttt{LocErr}/\texttt{FP} và các lớp \texttt{BDD\_ONLY} mới (\texttt{bike}, không tính vào điểm rủi ro).}
 \end{figure}
 }{}
 
@@ -589,7 +597,7 @@ chung)  & 40\% (600 ảnh) — A (\texttt{raw})       & 66.07\% & 32.08\% & 74.7
     \begin{itemize}
         \item \texttt{pilot\_cache.json}: lưu cache kết quả suy luận $8{,}000$ ảnh \texttt{PILOT}.
         \item \texttt{pilot\_final\_report.json}: bảng số liệu báo cáo cuối cùng của \texttt{Policy final} tách riêng BDD \& KITTI (kiểm định \texttt{ECE}, Pass\%, Review\%, Error Recall, AutoPrec/AutoRec, Leakage 4 loại lỗi, phát hiện lớp BDD-only trên KITTI và đo mẫu Spot-check 5\% CI 95\%).
-        \item \texttt{review\_queue\_pilot.json}: hàng đợi ưu tiên sắp xếp theo $S_C^{(v1)}$ giảm dần kèm thẻ \texttt{flags} cho từng ảnh.
+        \item \texttt{review\_queue\_pilot.json}: hàng đợi ưu tiên sắp xếp theo $S_C$ giảm dần kèm thẻ \texttt{flags} cho từng ảnh.
         \item \texttt{cvat\_pilot\_sample\_100\_coco.json}: trích sẵn Top-$100$ ảnh rủi ro cao nhất đầu hàng đợi kèm pre-label box theo chuẩn COCO 1.0 để import thẳng vào CVAT.
         \item \texttt{cvat\_pilot\_timing\_log.csv}: bảng ghi log thời gian thực tế (\texttt{review\_sec}, \texttt{manual\_sec}) cho Top-$100$ ảnh Pilot.
     \end{itemize}
@@ -609,7 +617,7 @@ File Notebook & Mục đích thực thi & Trạng thái \\
 \texttt{kaggle/1\_train\_640.ipynb} & Train \texttt{YOLOv11l} Active Learning 4 vòng (\texttt{640px}) & Hoàn tất \\
 \texttt{kaggle/2\_train\_1280\_refine.ipynb} & Train Stage 3 Box Refinement (\texttt{1280px}, \texttt{box=10, dfl=2}) & Hoàn tất \\
 \texttt{kaggle/3\_calib.ipynb} & Calibration trên \texttt{CALIB} ($4{,}000$ BDD) & Hoàn tất ($\operatorname{ECE}=0.0055$) \\
-\texttt{kaggle/4\_eval.ipynb} & Inference + Benchmark \texttt{v0} $\to$ \texttt{v1} ($\alpha=0.60$) trên \texttt{EVAL} ($8{,}000$ ảnh) & Hoàn tất (chốt \texttt{Policy v1}) \\
+\texttt{kaggle/4\_eval.ipynb} & Inference + Benchmark công bằng A / B / C tại cùng \% review trên \texttt{EVAL} ($8{,}000$ ảnh) & Hoàn tất (chốt \texttt{Policy final} \texttt{SUM}) \\
 \texttt{kaggle/5\_pilot.ipynb} & Chạy Hold-out \texttt{PILOT} ($8{,}000$ ảnh) + Audit 5\% + xuất COCO CVAT & \textbf{Chạy tiếp theo} \\
 \bottomrule
 \end{tabularx}
