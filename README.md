@@ -63,7 +63,9 @@
 | **50% (`3,250` ảnh / Pass 50%)** | `B_platt_only` | 68.03% | 15.27% | 47.18% | 78.58% | 63.11% |
 | **50% (`3,250` ảnh / Pass 50%)** | **`C_platt_5flags`** | **69.10%** | **14.75%** | **45.69%** | **78.85%** | **64.84%** |
 
-#### 2) `EVAL-KITTI` (1,500 ảnh — **chỉ 5 class chung** cho cả scoring & eval; Baseline không review: `FinalLeak = 94.57%`)
+#### 2) Báo cáo bổ sung — `EVAL-KITTI` (1,500 ảnh, Cross-Domain Shift — **không tính đạt/trượt**)
+
+*(Lọc chặt đúng 5 class chung cho cả scoring & eval; Baseline không review: `FinalLeak = 94.57%`, `Prec = 47.25%`, `Rec = 69.74%`)*
 
 | Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 94.57%)* | AutoErrRate | AutoPrec | AutoRec |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -71,11 +73,16 @@
 | **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.38% | 32.74% | 70.71% | 57.22% | 72.49% |
 | **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **64.03%** | **34.02%** | **68.50%** | **58.07%** | **73.67%** |
 
-> **Lưu ý KITTI:** Khi cùng % review, thứ tự trên KITTI **đảo ngược: A > B > C** ở cả 30/40/50% (bảng đủ 3 mức trong [eval_summary.md](results/eval/eval_summary.md)). Có hai nguyên nhân:
-> - Platt học trên BDD bị ngược dấu khi chuyển miền: fit lại trên KITTI cho `b ≈ −2.0`, còn BDD là `+0.96`.
-> - ~76% FP trên KITTI là box cao dưới 25px, loại vật thể mà KITTI không gán nhãn.
+> **Giải thích vì sao không áp chung Policy BDD100K sang KITTI (báo cáo mở rộng về Domain Shift & Label Mismatch):**
+> Đúng như Memo, KITTI được dùng làm bài kiểm tra sức chịu đựng (*stress test*) chuyển miền và báo cáo như phát hiện, **không tính đạt/trượt**. Khi cùng % review, thứ tự trên KITTI đảo ngược (`A > B > C` ở cả 30/40/50%, bảng đủ tại [eval_summary.md](results/eval/eval_summary.md)) và tỷ lệ lỗi lọt gốc rất cao (`94.57%`) do 4 nguyên nhân cốt lõi:
+> 1. **Khác quy chuẩn gán nhãn vật thể nhỏ:** KITTI không gán nhãn các vật thể quá nhỏ ở xa (`h < 25px`), trong khi model train trên BDD100K vẫn phát hiện tốt → **`75.6%` tổng số FP trên KITTI** (`4,000 / 5,288` box) là các vật thể thật cao `< 25px` bị chấm thành FP. Nếu lọc đồng bộ theo quy ước KITTI (`h >= 25px`), `Prec` gốc tăng từ `47.25% -> 64.97%` và `AutoErrRate` @40% giảm từ `74.76% -> 41.06%`.
+> 2. **Khác định nghĩa lớp & hệ nhãn:** KITTI không gán 5 lớp BDD-only (`traffic sign`, `traffic light`, `bike`, `bus`, `motor`), đồng thời lớp `Van` trong KITTI được quy về `car` nhưng model BDD dễ dự đoán là `truck`.
+> 3. **Ngược chiều hiệu chỉnh xác suất (Platt Inversion):** Tham số Platt học trên BDD (`b* = +0.9618`, kéo confidence lên cho mô hình *underconfident*) khi chuyển sang KITTI (nơi mô hình thành *overconfident*, TP tụt `76.47% -> 47.25%`) bị ngược dấu (fit lại trên KITTI cho `T ≈ 0.41, b ≈ −1.99`), làm ECE tăng `0.2187 -> 0.3298`.
+> 4. **Khác mật độ vật thể:** Ảnh KITTI thưa hơn BDD (`~9.9` vs `~20.4` box/ảnh), nên ngưỡng cắt $\tau_{\text{BDD}}^* = 9.4553$ không dùng chung được mà phải lấy phân vị theo ngân sách trên chính miền đích.
 >
-> Trần lý thuyết (biết trước GT) ở 40% là `68.39%`, nên cả 3 policy đều đã gần trần. Đúng như Memo, KITTI được báo cáo như **phát hiện về domain shift**, không tính đạt/trượt.
+> **Khuyến nghị triển khai cho miền mới (KITTI):** Không ép dùng chung một bộ Policy cho hai bộ dữ liệu khác hẳn quy chuẩn gán nhãn. Với KITTI cần **(a) xây dựng Review Policy riêng** (tái hiệu chỉnh Platt, đặt ngưỡng $\tau$ riêng, và đồng bộ bộ cờ theo quy chuẩn nhãn KITTI như lọc `h >= 25px`), hoặc **(b) fine-tune model riêng** trên một tập nhỏ dữ liệu KITTI trước khi áp dụng hệ thống tự chấp nhận. Trần lý thuyết (biết trước GT) ở 40% trên KITTI hiện tại là `68.39%`, nên cả 3 policy (`64–66%`) đều đã rất sát trần.
+
+![KITTI Visual Check](results/eval/kitti_visual_check_val_002486.png)
 
 ![Fair Equal-Budget Benchmark](results/eval/eval_fair_comparison.png)
 
@@ -98,7 +105,7 @@
 
 * [workflow/](workflow/) — `mermaid-diagram.svg`, `workflow_final.png`, `work_flow.md`, `review_guideline.md`, `mentor.webp`
 * [results/calib/](results/calib/) — `calibration_summary_platt.json`, `review_policy_config.json`, `reliability_diagram_platt.png`, `calib_cache.json`
-* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`, `v1_density_norm/visual_rejected/`
+* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`, `kitti_visual_check_val_002486.png`, `v1_density_norm/visual_rejected/`
 * [kaggle/](kaggle/) — `1_train_640.ipynb`, `2_train_1280_refine.ipynb`, `3_calib.ipynb`, `4_eval.ipynb`, `5_pilot.ipynb`, `bdd.yaml`
 * [scripts/](scripts/) — `prepare_remaining_bdd.py`, `prepare_datasets_22k.py`, `verify_dataset.py`, `build_pilot_estimator.py`
 * [docs/m29_full_technical_report.tex](docs/m29_full_technical_report.tex) — Báo cáo kỹ thuật LaTeX đầy đủ (Overleaf-ready)

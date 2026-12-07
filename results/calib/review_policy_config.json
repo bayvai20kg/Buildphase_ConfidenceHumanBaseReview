@@ -73,7 +73,7 @@
   "policy_version": "final_expected_error_sum_5flags",
   "density_normalization_alpha": 0.0,
   "formula_policy_c_final": "sum(1 - p_cal) + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare",
-  "kitti_scope": "Strictly 5 shared classes {0:person, 1:rider, 2:car, 4:truck, 9:train} for BOTH scoring and evaluation",
+  "kitti_scope": "Supplementary cross-domain stress test only (not pass/fail). Strictly 5 shared classes {0:person, 1:rider, 2:car, 4:truck, 9:train} for BOTH scoring and evaluation. Production deployment on KITTI requires a separate domain-specific policy (re-calibrated Platt + KITTI h>=25px protocol + domain tau) or fine-tuning on KITTI.",
   "cutoffs_final_from_calib": {
     "0.3": {
       "A_raw_conf": 10.5802,
