@@ -41,3 +41,6 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 Thumbs.db
+
+# GT audit: generated CVAT tasks (rebuild with scripts/gt_audit/export_cvat.py) and staged images
+results/gt_audit/cvat/
