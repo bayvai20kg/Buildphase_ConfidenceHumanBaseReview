@@ -49,29 +49,29 @@
 
 ### C. Benchmark Công bằng trên `EVAL` tại ĐÚNG CÙNG % Review ([results/eval/eval_summary.md](results/eval/eval_summary.md))
 
-#### 1) `EVAL-BDD100K` (6,500 ảnh, 10 class — Baseline không review: `FinalLeak = 47.76%`, `Prec = 76.43%`, `Rec = 63.90%`)
+#### 1) `EVAL-BDD100K` (6,500 ảnh, 10 class, khớp 1-1 chuẩn — Baseline không review: `FinalLeak = 48.45%`, `Prec = 74.99%`, `Rec = 62.70%`)
 
-| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 47.76%)* | AutoErrRate | AutoPrec | AutoRec |
+| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 48.45%)* | AutoErrRate | AutoPrec | AutoRec |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **30% (`1,950` ảnh / Pass 70%)** | `A_raw_conf` | 44.90% | 26.32% | 48.27% | 77.43% | 62.48% |
-| **30% (`1,950` ảnh / Pass 70%)** | `B_platt_only` | 44.87% | 26.33% | 47.65% | 77.89% | 62.93% |
-| **30% (`1,950` ảnh / Pass 70%)** | **`C_platt_5flags`** | **46.23%** | **25.68%** | **46.71%** | **77.92%** | **64.06%** |
-| **40% (`2,600` ảnh / Pass 60%)** | `A_raw_conf` | 56.94% | 20.56% | 48.39% | 77.66% | 62.24% |
-| **40% (`2,600` ảnh / Pass 60%)** | `B_platt_only` | 57.00% | 20.53% | 47.39% | 78.34% | 62.91% |
-| **40% (`2,600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **58.31%** | **19.91%** | **46.32%** | **78.28%** | **64.34%** |
-| **50% (`3,250` ảnh / Pass 50%)** | `A_raw_conf` | 67.86% | 15.35% | 48.42% | 77.80% | 62.17% |
-| **50% (`3,250` ảnh / Pass 50%)** | `B_platt_only` | 68.03% | 15.27% | 47.18% | 78.58% | 63.11% |
-| **50% (`3,250` ảnh / Pass 50%)** | **`C_platt_5flags`** | **69.10%** | **14.75%** | **45.69%** | **78.85%** | **64.84%** |
+| **30% (`1,950` ảnh / Pass 70%)** | `A_raw_conf` | 45.05% | 26.62% | 48.83% | 76.15% | 61.45% |
+| **30% (`1,950` ảnh / Pass 70%)** | `B_platt_only` | 45.03% | 26.63% | 48.20% | 76.63% | 61.91% |
+| **30% (`1,950` ảnh / Pass 70%)** | **`C_platt_5flags`** | **46.26%** | **26.03%** | **47.37%** | **76.56%** | **62.94%** |
+| **40% (`2,600` ảnh / Pass 60%)** | `A_raw_conf` | 57.08% | 20.79% | 48.93% | 76.41% | 61.24% |
+| **40% (`2,600` ảnh / Pass 60%)** | `B_platt_only` | 57.14% | 20.77% | 47.92% | 77.15% | 61.95% |
+| **40% (`2,600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **58.38%** | **20.16%** | **46.92%** | **76.97%** | **63.26%** |
+| **50% (`3,250` ảnh / Pass 50%)** | `A_raw_conf` | 68.00% | 15.50% | 48.91% | 76.70% | 61.29% |
+| **50% (`3,250` ảnh / Pass 50%)** | `B_platt_only` | 68.15% | 15.43% | 47.69% | 77.46% | 62.21% |
+| **50% (`3,250` ảnh / Pass 50%)** | **`C_platt_5flags`** | **69.15%** | **14.95%** | **46.28%** | **77.62%** | **63.83%** |
 
 #### 2) Báo cáo bổ sung — `EVAL-KITTI` (1,500 ảnh, Cross-Domain Shift — **không tính đạt/trượt**)
 
-*(Lọc chặt đúng 5 class chung cho cả scoring & eval; Baseline không review: `FinalLeak = 94.57%`, `Prec = 47.25%`, `Rec = 69.74%`)*
+*(Lọc chặt đúng 5 class chung cho cả scoring & eval, khớp 1-1 chuẩn; Baseline không review: `FinalLeak = 95.10%`, `Prec = 45.87%`, `Rec = 67.71%`)*
 
-| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 94.57%)* | AutoErrRate | AutoPrec | AutoRec |
+| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 95.10%)* | AutoErrRate | AutoPrec | AutoRec |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **40% (`600` ảnh / Pass 60%)** | `A_raw_conf` | 66.07% | 32.08% | 74.76% | 55.53% | 71.87% |
-| **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.38% | 32.74% | 70.71% | 57.22% | 72.49% |
-| **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **64.03%** | **34.02%** | **68.50%** | **58.07%** | **73.67%** |
+| **40% (`600` ảnh / Pass 60%)** | `A_raw_conf` | 66.01% | 32.32% | 75.31% | 54.82% | 70.95% |
+| **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.35% | 32.96% | 71.18% | 56.45% | 71.51% |
+| **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **63.89%** | **34.34%** | **69.16%** | **57.02%** | **72.34%** |
 
 > **Giải thích vì sao không áp chung Policy BDD100K sang KITTI (báo cáo mở rộng về Domain Shift & Label Mismatch):**
 > Đúng như Memo, KITTI được dùng làm bài kiểm tra sức chịu đựng (*stress test*) chuyển miền và báo cáo như phát hiện, **không tính đạt/trượt**. Khi cùng % review, thứ tự trên KITTI đảo ngược (`A > B > C` ở cả 30/40/50%, bảng đủ tại [eval_summary.md](results/eval/eval_summary.md)) và tỷ lệ lỗi lọt gốc rất cao (`94.57%`) do 4 nguyên nhân cốt lõi:
@@ -86,16 +86,23 @@
 
 ![Fair Equal-Budget Benchmark](results/eval/eval_fair_comparison.png)
 
-### D. Đối chiếu mục tiêu (Memo WBS 1.1.3)
+### D. Kết quả Hold-out `PILOT` (8,000 ảnh, khóa cứng `Policy final`, khớp 1-1 chuẩn — [results/pilot/pilot_final_report.json](results/pilot/pilot_final_report.json))
 
-| Mã | Tiêu chí | Kết quả `EVAL-BDD` | Trạng thái |
+| Domain | ECE (Raw → Platt) | Pass (WR) | ErrRecall | FinalLeak *(gốc)* | AutoErrRate | AutoPrec / AutoRec | 5% Spot-check (Wald CI 95%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`PILOT-BDD`** (`6,500`, $\tau^*=9.4553$) | `0.1752 → 0.0048` (**-97.3%**) | **58.78%** (`3,821` auto) | **60.21%** | **19.26%** *(48.41%)* | 46.91% | `76.96% / 63.42%` | `46.42% ± 1.70%` (`Upper: 48.12%`) |
+| **`PILOT-KITTI`** *(bổ sung, 5 lớp, 40%)* | `0.2184 → 0.3325` | 60.00% (`900` auto) | 64.52% | 33.69% *(94.95%)* | 70.06% | `56.34% / 70.49%` | `66.54% ± 5.80%` (`Upper: 72.34%`) |
+
+### E. Đối chiếu mục tiêu (Memo WBS 1.1.3)
+
+| Mã | Tiêu chí | Kết quả `EVAL-BDD` / `PILOT-BDD` | Trạng thái |
 |---|---|---|---|
-| O3 | ECE sau < trước | `0.1761 -> 0.0046` | **Đạt** |
-| SC | ER của C ≥ ER của confidence thô ở cùng % review | C `58.31%` vs A `56.94%` (40%); C cao nhất ở cả 30/40/50% | **Đạt** |
-| O1 | Workload reduction tại τ* | `60%` (budget 40%) | Chờ mentor chốt ngưỡng |
-| O2 | Error recall | `58.31%` | Chờ mentor chốt ngưỡng |
-| O4 | Lỗi lọt (theo vật thể, phần tự chấp nhận) | AutoErrRate `46.32%`; Final leakage `19.91%` | Chờ mentor chốt ngưỡng |
-| C1 | Trần cận trên CI 95% của spot-check | — | Chờ mentor chốt (trần `3%` trong config là chưa thực tế khi AutoErrRate ~46%) |
+| O3 | ECE sau < trước | `EVAL: 0.1761 → 0.0046` · `PILOT: 0.1752 → 0.0048` | **Đạt** |
+| SC | ER của C ≥ ER của confidence thô ở cùng % review | `EVAL @40%`: C `58.38%` vs A `57.08%` (C cao nhất ở cả 30/40/50%) | **Đạt** |
+| O1 | Workload reduction tại τ* | `PILOT-BDD: 58.78%` (`EVAL-BDD: 58.32%`) | Chờ mentor chốt ngưỡng |
+| O2 | Error recall | `PILOT-BDD: 60.21%` (`EVAL-BDD @40%: 58.38%`) | Chờ mentor chốt ngưỡng |
+| O4 | Lỗi lọt (theo vật thể, phần tự chấp nhận) | `PILOT-BDD`: AutoErrRate `46.91%` · FinalLeak `19.26%` | Chờ mentor chốt ngưỡng |
+| C1 | Trần cận trên CI 95% của spot-check | `PILOT-BDD`: `46.42% ± 1.70%` (`CI95 Upper: 48.12%`) | Chờ mentor chốt |
 
 > Tên chính sách trong repo khác với Memo: **A (repo, conf thô) = B (Memo)**; Memo gọi A là "review 100%".
 
@@ -105,7 +112,7 @@
 
 * [workflow/](workflow/) — `mermaid-diagram.svg`, `workflow_final.png`, `work_flow.md`, `review_guideline.md`, `mentor.webp`
 * [results/calib/](results/calib/) — `calibration_summary_platt.json`, `review_policy_config.json`, `reliability_diagram_platt.png`, `calib_cache.json`
-* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`, `kitti_visual_check_val_002486.png`, `v1_density_norm/visual_rejected/`
+* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`, `kitti_visual_check_val_002486.png`, `visual_rejected/`
 * [kaggle/](kaggle/) — `1_train_640.ipynb`, `2_train_1280_refine.ipynb`, `3_calib.ipynb`, `4_eval.ipynb`, `5_pilot.ipynb`, `bdd.yaml`
 * [scripts/](scripts/) — `prepare_remaining_bdd.py`, `prepare_datasets_22k.py`, `verify_dataset.py`, `build_pilot_estimator.py`
 * [docs/m29_full_technical_report.tex](docs/m29_full_technical_report.tex) — Báo cáo kỹ thuật LaTeX đầy đủ (Overleaf-ready)

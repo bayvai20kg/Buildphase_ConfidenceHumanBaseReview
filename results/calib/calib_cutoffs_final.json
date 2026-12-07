@@ -1,0 +1,17 @@
+{
+  "0.3": {
+    "A_raw_conf": 10.5802,
+    "B_platt_only": 6.0805,
+    "C_platt_5flags": 10.9777
+  },
+  "0.4": {
+    "A_raw_conf": 9.1582,
+    "B_platt_only": 5.2556,
+    "C_platt_5flags": 9.4552
+  },
+  "0.5": {
+    "A_raw_conf": 7.9075,
+    "B_platt_only": 4.4571,
+    "C_platt_5flags": 8.0359
+  }
+}

@@ -1,14 +1,28 @@
 {
+  "weights": "/kaggle/input/datasets/khangvu0510/chosen-model/best.pt",
   "num_images": 4000,
   "num_boxes_conf_ge_025": 80923,
+  "temp_scaling_T_star": 0.6647,
+  "platt_T_star": 0.7059,
+  "platt_b_star": 0.9618,
   "ece_raw": 0.1756,
-  "temp_scaling": {
-    "T_star": 0.6647,
-    "ece": 0.1539
-  },
-  "platt_scaling": {
-    "T_star": 0.7059,
-    "b_star": 0.9618,
-    "ece": 0.0055
+  "ece_temp_scaling": 0.1539,
+  "ece_platt_scaling": 0.0056,
+  "cutoffs_final_from_calib": {
+    "0.3": {
+      "A_raw_conf": 10.5802,
+      "B_platt_only": 6.0805,
+      "C_platt_5flags": 10.9777
+    },
+    "0.4": {
+      "A_raw_conf": 9.1582,
+      "B_platt_only": 5.2556,
+      "C_platt_5flags": 9.4552
+    },
+    "0.5": {
+      "A_raw_conf": 7.9075,
+      "B_platt_only": 4.4571,
+      "C_platt_5flags": 8.0359
+    }
   }
 }

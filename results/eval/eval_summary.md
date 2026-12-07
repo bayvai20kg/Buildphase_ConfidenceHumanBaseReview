@@ -20,35 +20,35 @@ $$S_C(x) = \sum_{i \in H}(1 - p_{\text{cal},i}) + 0.35\,n_{\text{low}} + 0.30\,n
 
 ## 3. Kết quả Benchmark Công bằng tại ĐÚNG CÙNG % Review (`results/eval/eval_final_report.json`)
 
-### 3.1. `EVAL-BDD100K` (6,500 ảnh, 10 class — Baseline không review: `Prec=76.43%`, `Rec=63.90%`, `FinalLeak=47.76%`)
+### 3.1. `EVAL-BDD100K` (6,500 ảnh, 10 class, khớp 1-1 chuẩn — Baseline không review: `Prec=74.99%`, `Rec=62.70%`, `FinalLeak=48.45%`)
 
-| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 47.76%)* | AutoErrRate | AutoPrec | AutoRec |
+| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 48.45%)* | AutoErrRate | AutoPrec | AutoRec |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **30% (`1,950` ảnh / Pass 70%)** | `A_raw_conf` | 44.90% | 26.32% | 48.27% | 77.43% | 62.48% |
-| **30% (`1,950` ảnh / Pass 70%)** | `B_platt_only` | 44.87% | 26.33% | 47.65% | 77.89% | 62.93% |
-| **30% (`1,950` ảnh / Pass 70%)** | **`C_platt_5flags`** | **46.23%** | **25.68%** | **46.71%** | **77.92%** | **64.06%** |
-| **40% (`2,600` ảnh / Pass 60%)** | `A_raw_conf` | 56.94% | 20.56% | 48.39% | 77.66% | 62.24% |
-| **40% (`2,600` ảnh / Pass 60%)** | `B_platt_only` | 57.00% | 20.53% | 47.39% | 78.34% | 62.91% |
-| **40% (`2,600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **58.31%** | **19.91%** | **46.32%** | **78.28%** | **64.34%** |
-| **50% (`3,250` ảnh / Pass 50%)** | `A_raw_conf` | 67.86% | 15.35% | 48.42% | 77.80% | 62.17% |
-| **50% (`3,250` ảnh / Pass 50%)** | `B_platt_only` | 68.03% | 15.27% | 47.18% | 78.58% | 63.11% |
-| **50% (`3,250` ảnh / Pass 50%)** | **`C_platt_5flags`** | **69.10%** | **14.75%** | **45.69%** | **78.85%** | **64.84%** |
+| **30% (`1,950` ảnh / Pass 70%)** | `A_raw_conf` | 45.05% | 26.62% | 48.83% | 76.15% | 61.45% |
+| **30% (`1,950` ảnh / Pass 70%)** | `B_platt_only` | 45.03% | 26.63% | 48.20% | 76.63% | 61.91% |
+| **30% (`1,950` ảnh / Pass 70%)** | **`C_platt_5flags`** | **46.26%** | **26.03%** | **47.37%** | **76.56%** | **62.94%** |
+| **40% (`2,600` ảnh / Pass 60%)** | `A_raw_conf` | 57.08% | 20.79% | 48.93% | 76.41% | 61.24% |
+| **40% (`2,600` ảnh / Pass 60%)** | `B_platt_only` | 57.14% | 20.77% | 47.92% | 77.15% | 61.95% |
+| **40% (`2,600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **58.38%** | **20.16%** | **46.92%** | **76.97%** | **63.26%** |
+| **50% (`3,250` ảnh / Pass 50%)** | `A_raw_conf` | 68.00% | 15.50% | 48.91% | 76.70% | 61.29% |
+| **50% (`3,250` ảnh / Pass 50%)** | `B_platt_only` | 68.15% | 15.43% | 47.69% | 77.46% | 62.21% |
+| **50% (`3,250` ảnh / Pass 50%)** | **`C_platt_5flags`** | **69.15%** | **14.95%** | **46.28%** | **77.62%** | **63.83%** |
 
 ### 3.2. Báo cáo bổ sung — `EVAL-KITTI` (1,500 ảnh, Cross-Domain Shift — không tính đạt/trượt)
 
-*(Lọc chặt chỉ 5 class chung cho cả scoring & eval; Baseline không review: `Prec=47.25%`, `Rec=69.74%`, `FinalLeak=94.57%`)*
+*(Lọc chặt chỉ 5 class chung cho cả scoring & eval, khớp 1-1 chuẩn; Baseline không review: `Prec=45.87%`, `Rec=67.71%`, `FinalLeak=95.10%`)*
 
-| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 94.57%)* | AutoErrRate | AutoPrec | AutoRec |
+| Exact Review (Pass) | Policy | ErrRecall | FinalLeak *(gốc 95.10%)* | AutoErrRate | AutoPrec | AutoRec |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **30% (`450` ảnh / Pass 70%)** | `A_raw_conf` | 54.78% | 42.76% | 77.60% | 54.04% | 71.88% |
-| **30% (`450` ảnh / Pass 70%)** | `B_platt_only` | 54.52% | 43.01% | 74.20% | 55.50% | 72.40% |
-| **30% (`450` ảnh / Pass 70%)** | **`C_platt_5flags`** | **53.09%** | **44.37%** | **73.32%** | **55.71%** | **73.24%** |
-| **40% (`600` ảnh / Pass 60%)** | `A_raw_conf` | 66.07% | 32.08% | 74.76% | 55.53% | 71.87% |
-| **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.38% | 32.74% | 70.71% | 57.22% | 72.49% |
-| **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **64.03%** | **34.02%** | **68.50%** | **58.07%** | **73.67%** |
-| **50% (`750` ảnh / Pass 50%)** | `A_raw_conf` | 75.82% | 22.87% | 69.85% | 58.30% | 72.00% |
-| **50% (`750` ảnh / Pass 50%)** | `B_platt_only` | 75.21% | 23.44% | 66.28% | 59.79% | 72.39% |
-| **50% (`750` ảnh / Pass 50%)** | **`C_platt_5flags`** | **74.01%** | **24.58%** | **63.02%** | **61.04%** | **74.00%** |
+| **30% (`450` ảnh / Pass 70%)** | `A_raw_conf` | 54.75% | 43.04% | 78.11% | 53.22% | 70.79% |
+| **30% (`450` ảnh / Pass 70%)** | `B_platt_only` | 54.49% | 43.28% | 74.68% | 54.55% | 71.17% |
+| **30% (`450` ảnh / Pass 70%)** | **`C_platt_5flags`** | **52.91%** | **44.78%** | **74.00%** | **54.63%** | **71.81%** |
+| **40% (`600` ảnh / Pass 60%)** | `A_raw_conf` | 66.01% | 32.32% | 75.31% | 54.82% | 70.95% |
+| **40% (`600` ảnh / Pass 60%)** | `B_platt_only` | 65.35% | 32.96% | 71.18% | 56.45% | 71.51% |
+| **40% (`600` ảnh / Pass 60%)** | **`C_platt_5flags`** | **63.89%** | **34.34%** | **69.16%** | **57.02%** | **72.34%** |
+| **50% (`750` ảnh / Pass 50%)** | `A_raw_conf` | 75.78% | 23.03% | 70.36% | 57.61% | 71.15% |
+| **50% (`750` ảnh / Pass 50%)** | `B_platt_only` | 75.15% | 23.63% | 66.82% | 59.05% | 71.50% |
+| **50% (`750` ảnh / Pass 50%)** | **`C_platt_5flags`** | **73.89%** | **24.83%** | **63.66%** | **60.03%** | **72.78%** |
 
 #### Giải thích nguyên nhân & Khuyến nghị cho KITTI (báo cáo bổ sung)
 * **Không tính đạt/trượt trên KITTI:** Đúng theo Memo, KITTI đóng vai trò kiểm chứng *Domain Shift* để chỉ ra giới hạn khi mang nguyên bộ Policy + Calibration học trên BDD100K sang một tập có quy chuẩn gán nhãn khác hẳn.

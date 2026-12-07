@@ -272,7 +272,7 @@ Quy chuẩn thao tác cho reviewer trên CVAT được tài liệu hóa chi ti�
 % ==============================================================================
 
 \subsection{Định nghĩa toán học và Giải thích chi tiết 4 loại lỗi (\texttt{evaluate\_image\_errors})}
-Trên tập box dự đoán chính $H_x$ ($\text{conf} \ge 0.25$) và tập Ground Truth $G_x$ của ảnh $x$ (riêng \texttt{kitti} chỉ xét $5$ lớp chung), với mỗi $p \in H_x$ tìm GT gần nhất $g^*(p) = \arg\max_{g \in G_x} \operatorname{IoU}(p, g)$ và $\operatorname{iou}^*(p) = \operatorname{IoU}(p, g^*(p))$:
+Trên tập box dự đoán chính $H_x$ ($\text{conf} \ge 0.25$, sắp xếp theo $\text{conf}$ giảm dần) và tập Ground Truth $G_x$ của ảnh $x$ (riêng \texttt{kitti} chỉ xét $5$ lớp chung), áp dụng \textbf{khớp $1$--$1$ tham lam} (mỗi box GT chỉ được khớp tối đa $1$ lần để tránh đếm trùng TP khi có box đè nhau): với mỗi $p \in H_x$ tìm GT chưa khớp gần nhất $g^*(p) = \arg\max_{g \in G_x \setminus \mathcal{M}} \operatorname{IoU}(p, g)$ và $\operatorname{iou}^*(p) = \operatorname{IoU}(p, g^*(p))$:
 \begin{align}
     \text{tp}_x &= \sum_{p \in H_x} \mathbb{I}\!\left(\operatorname{iou}^*(p) \ge 0.50 \;\wedge\; c_p = c_{g^*(p)}\right), \\
     \text{wrong\_cls}_x &= \sum_{p \in H_x} \mathbb{I}\!\left(\operatorname{iou}^*(p) \ge 0.50 \;\wedge\; c_p \ne c_{g^*(p)}\right), \\
@@ -293,15 +293,15 @@ Trên tập box dự đoán chính $H_x$ ($\text{conf} \ge 0.25$) và tập Grou
 \toprule
 Loại lỗi & Điều kiện khớp GT & Ý nghĩa thực tế \& Thao tác sửa CVAT & BDD & KITTI \\
 \midrule
-\texttt{wrong\_cls}\newline(Sai lớp) & $\operatorname{IoU} \ge 0.50$,\newline$c_p \ne c_g$ & Vẽ đúng vị trí vật thể nhưng gán nhầm nhãn (vd \texttt{bus} $\to$ \texttt{truck}, \texttt{Van} KITTI $\to$ \texttt{truck}). \emph{Sửa:} đổi lại nhãn đúng. & $4{,}053$ ($5.3\%$) & $410$ ($4.3\%$) \\
+\texttt{wrong\_cls}\newline(Sai lớp) & $\operatorname{IoU} \ge 0.50$,\newline$c_p \ne c_g$ & Vẽ đúng vị trí vật thể nhưng gán nhầm nhãn (vd \texttt{bus} $\to$ \texttt{truck}, \texttt{Van} KITTI $\to$ \texttt{truck}). \emph{Sửa:} đổi lại nhãn đúng. & $3{,}213$ ($4.2\%$) & $350$ ($3.6\%$) \\
 \addlinespace[0.3em]
-\texttt{loc\_err}\newline(Lệch tọa độ) & $0.10 \le \operatorname{IoU} < 0.50$ & Chạm vào vật thể thật nhưng khung quá rộng/hẹp hoặc lệch tâm (hay gặp khi xe che khuất nhau). \emph{Sửa:} kéo siết lại biên box. & $15{,}281$ ($20.1\%$) & $2{,}158$ ($22.6\%$) \\
+\texttt{loc\_err}\newline(Lệch tọa độ) & $0.10 \le \operatorname{IoU} < 0.50$ & Chạm vào vật thể thật nhưng khung quá rộng/hẹp hoặc lệch tâm (hay gặp khi xe che khuất nhau). \emph{Sửa:} kéo siết lại biên box. & $12{,}292$ ($16.0\%$) & $1{,}374$ ($14.3\%$) \\
 \addlinespace[0.3em]
-\texttt{fp\_err}\newline(Nhận nhầm nền) & $\operatorname{IoU} < 0.10$ & Vẽ thừa box ở vùng nền/bóng đổ hoặc vật thể ngoài quy chuẩn GT (trên KITTI có $75.6\%$ là xe xa $<25\text{ px}$). \emph{Sửa:} xóa box thừa. & $11{,}987$ ($15.8\%$) & $5{,}288$ ($55.4\%$) \\
+\texttt{fp\_err}\newline(Nhận nhầm nền) & $\operatorname{IoU} < 0.10$ hoặc box trùng GT đã khớp & Vẽ thừa box ở vùng nền/bóng đổ, box trùng lắp, hoặc vật thể ngoài quy chuẩn GT (trên KITTI phần lớn là xe xa $<25\text{ px}$). \emph{Sửa:} xóa box thừa. & $17{,}724$ ($23.0\%$) & $6{,}337$ ($66.0\%$) \\
 \addlinespace[0.3em]
-\texttt{fn\_err}\newline(Bỏ sót vật thể) & GT không có pred khớp ($\operatorname{IoU} \ge 0.10$) & Vật thể thật bị bỏ sót hoàn toàn (chủ yếu xe/người/biển báo xa, ban đêm, bị che khuất). \emph{Sửa:} vẽ bổ sung box mới. & $44{,}569$ ($58.7\%$) & $1{,}685$ ($17.7\%$) \\
+\texttt{fn\_err}\newline(Bỏ sót vật thể) & GT không có pred khớp ($\operatorname{IoU} \ge 0.10$) & Vật thể thật bị bỏ sót hoàn toàn (chủ yếu xe/người/biển báo xa, ban đêm, bị che khuất). \emph{Sửa:} vẽ bổ sung box mới. & $43{,}764$ ($56.8\%$) & $1{,}534$ ($16.0\%$) \\
 \midrule
-\textbf{Tổng lỗi ($E$)} & \textbf{4 loại lỗi} & \textbf{Tổng số lỗi gốc trước khi áp dụng Review Policy} & \textbf{75,890} & \textbf{9,541} \\
+\textbf{Tổng lỗi ($E$)} & \textbf{4 loại lỗi} & \textbf{Tổng số lỗi gốc trước khi áp dụng Review Policy} & \textbf{76,993} & \textbf{9,595} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -329,7 +329,7 @@ Gọi $\mathcal{R}$ là nhánh Review (giả lập người sửa sạch $100\%$
 
 \begin{table}[H]
 \centering
-\caption{Benchmark công bằng tại ĐÚNG CÙNG \% Review với \texttt{Policy final} (\texttt{SUM} 5-Flag). Baseline không review: BDD $\operatorname{FinalLeak}=47.76\%$ ($75{,}890$ lỗi / $158{,}915$ GT); KITTI $5$ lớp chung $\operatorname{FinalLeak}=94.57\%$ ($9{,}541$ lỗi / $10{,}089$ GT).}
+\caption{Benchmark công bằng tại ĐÚNG CÙNG \% Review với \texttt{Policy final} (\texttt{SUM} 5-Flag, khớp $1$--$1$ chuẩn). Baseline không review: BDD $\operatorname{FinalLeak}=48.45\%$ ($76{,}993$ lỗi / $158{,}915$ GT); KITTI $5$ lớp chung $\operatorname{FinalLeak}=95.10\%$ ($9{,}595$ lỗi / $10{,}089$ GT).}
 \label{tab:eval_fair}
 \footnotesize
 \setlength{\tabcolsep}{3.5pt}
@@ -338,29 +338,29 @@ Gọi $\mathcal{R}$ là nhánh Review (giả lập người sửa sạch $100\%$
 \toprule
 Domain & Exact Review / Policy & ErrRec & FinalLeak & AutoErr & AutoPrec & AutoRec & Lỗi lọt (\texttt{cls/loc/fp/fn}) \\
 \midrule
-BDD100K & 30\% (1,950) — A (\texttt{raw})       & 44.90\% & 26.32\% & 48.27\% & 77.43\% & 62.48\% & 2,150 / 7,447 / 6,181 / 26,041 \\
-(6,500) & 30\% (1,950) — B (\texttt{platt})     & 44.87\% & 26.33\% & 47.65\% & 77.89\% & 62.93\% & 2,199 / 7,348 / 6,141 / 26,151 \\
-        & \textbf{30\% (1,950) — C (\texttt{5flags})} & \textbf{46.23\%} & \textbf{25.68\%} & \textbf{46.71\%} & \textbf{77.92\%} & \textbf{64.06\%} & \textbf{2,120 / 7,577 / 6,157 / 24,949} \\
+BDD100K & 30\% (1,950) — A (\texttt{raw})       & 45.05\% & 26.62\% & 48.83\% & 76.15\% & 61.45\% & 1,718 / 6,047 / 8,909 / 25,633 \\
+(6,500) & 30\% (1,950) — B (\texttt{platt})     & 45.03\% & 26.63\% & 48.20\% & 76.63\% & 61.91\% & 1,761 / 5,947 / 8,875 / 25,741 \\
+        & \textbf{30\% (1,950) — C (\texttt{5flags})} & \textbf{46.26\%} & \textbf{26.03\%} & \textbf{47.37\%} & \textbf{76.56\%} & \textbf{62.94\%} & \textbf{1,732 / 6,093 / 9,003 / 24,545} \\
 \cmidrule{2-8}
-        & 40\% (2,600) — A (\texttt{raw})       & 56.94\% & 20.56\% & 48.39\% & 77.66\% & 62.24\% & 1,674 / 5,575 / 4,842 / 20,584 \\
-        & 40\% (2,600) — B (\texttt{platt})     & 57.00\% & 20.53\% & 47.39\% & 78.34\% & 62.91\% & 1,688 / 5,496 / 4,793 / 20,655 \\
-        & \textbf{40\% (2,600) — C (\texttt{5flags})} & \textbf{58.31\%} & \textbf{19.91\%} & \textbf{46.32\%} & \textbf{78.28\%} & \textbf{64.34\%} & \textbf{1,614 / 5,772 / 4,808 / 19,444} \\
+        & 40\% (2,600) — A (\texttt{raw})       & 57.08\% & 20.79\% & 48.93\% & 76.41\% & 61.24\% & 1,353 / 4,544 / 6,870 / 20,276 \\
+        & 40\% (2,600) — B (\texttt{platt})     & 57.14\% & 20.77\% & 47.92\% & 77.15\% & 61.95\% & 1,372 / 4,464 / 6,802 / 20,362 \\
+        & \textbf{40\% (2,600) — C (\texttt{5flags})} & \textbf{58.38\%} & \textbf{20.16\%} & \textbf{46.92\%} & \textbf{76.97\%} & \textbf{63.26\%} & \textbf{1,333 / 4,647 / 6,950 / 19,113} \\
 \cmidrule{2-8}
-        & 50\% (3,250) — A (\texttt{raw})       & 67.86\% & 15.35\% & 48.42\% & 77.80\% & 62.17\% & 1,215 / 4,036 / 3,683 / 15,455 \\
-        & 50\% (3,250) — B (\texttt{platt})     & 68.03\% & 15.27\% & 47.18\% & 78.58\% & 63.11\% & 1,249 / 3,984 / 3,614 / 15,414 \\
-        & \textbf{50\% (3,250) — C (\texttt{5flags})} & \textbf{69.10\%} & \textbf{14.75\%} & \textbf{45.69\%} & \textbf{78.85\%} & \textbf{64.84\%} & \textbf{1,173 / 4,139 / 3,614 / 14,521} \\
+        & 50\% (3,250) — A (\texttt{raw})       & 68.00\% & 15.50\% & 48.91\% & 76.70\% & 61.29\% & 1,006 / 3,237 / 5,137 / 15,255 \\
+        & 50\% (3,250) — B (\texttt{platt})     & 68.15\% & 15.43\% & 47.69\% & 77.46\% & 62.21\% & 1,028 / 3,189 / 5,091 / 15,215 \\
+        & \textbf{50\% (3,250) — C (\texttt{5flags})} & \textbf{69.15\%} & \textbf{14.95\%} & \textbf{46.28\%} & \textbf{77.62\%} & \textbf{63.83\%} & \textbf{974 / 3,282 / 5,190 / 14,304} \\
 \midrule
-KITTI   & 30\% (450) — A (\texttt{raw})       & 54.78\% & 42.76\% & 77.60\% & 54.04\% & 71.88\% & 250 / 796 / 2,352 / 916 \\
-(1,500, & 30\% (450) — B (\texttt{platt})     & 54.52\% & 43.01\% & 74.20\% & 55.50\% & 72.40\% & 248 / 867 / 2,280 / 944 \\
-5 lớp   & \textbf{30\% (450) — C (\texttt{5flags})} & \textbf{53.09\%} & \textbf{44.37\%} & \textbf{73.32\%} & \textbf{55.71\%} & \textbf{73.24\%} & \textbf{251 / 1,002 / 2,301 / 922} \\
+KITTI   & 30\% (450) — A (\texttt{raw})       & 54.75\% & 43.04\% & 78.11\% & 53.22\% & 70.79\% & 226 / 515 / 2,718 / 883 \\
+(1,500, & 30\% (450) — B (\texttt{platt})     & 54.49\% & 43.28\% & 74.68\% & 54.55\% & 71.17\% & 223 / 563 / 2,681 / 900 \\
+5 lớp   & \textbf{30\% (450) — C (\texttt{5flags})} & \textbf{52.91\%} & \textbf{44.78\%} & \textbf{74.00\%} & \textbf{54.63\%} & \textbf{71.81\%} & \textbf{225 / 619 / 2,797 / 877} \\
 \cmidrule{2-8}
-chung)  & 40\% (600) — A (\texttt{raw})       & 66.07\% & 32.08\% & 74.76\% & 55.53\% & 71.87\% & 184 / 543 / 1,765 / 745 \\
-        & 40\% (600) — B (\texttt{platt})     & 65.38\% & 32.74\% & 70.71\% & 57.22\% & 72.49\% & 191 / 624 / 1,716 / 772 \\
-        & \textbf{40\% (600) — C (\texttt{5flags})} & \textbf{64.03\%} & \textbf{34.02\%} & \textbf{68.50\%} & \textbf{58.07\%} & \textbf{73.67\%} & \textbf{191 / 760 / 1,714 / 767} \\
+chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 54.82\% & 70.95\% & 167 / 362 / 2,003 / 729 \\
+        & 40\% (600) — B (\texttt{platt})     & 65.35\% & 32.96\% & 71.18\% & 56.45\% & 71.51\% & 177 / 406 / 1,994 / 748 \\
+        & \textbf{40\% (600) — C (\texttt{5flags})} & \textbf{63.89\%} & \textbf{34.34\%} & \textbf{69.16\%} & \textbf{57.02\%} & \textbf{72.34\%} & \textbf{176 / 477 / 2,079 / 733} \\
 \cmidrule{2-8}
-        & 50\% (750) — A (\texttt{raw})       & 75.82\% & 22.87\% & 69.85\% & 58.30\% & 72.00\% & 136 / 346 / 1,219 / 606 \\
-        & 50\% (750) — B (\texttt{platt})     & 75.21\% & 23.44\% & 66.28\% & 59.79\% & 72.39\% & 131 / 415 / 1,191 / 628 \\
-        & \textbf{50\% (750) — C (\texttt{5flags})} & \textbf{74.01\%} & \textbf{24.58\%} & \textbf{63.02\%} & \textbf{61.04\%} & \textbf{74.00\%} & \textbf{131 / 538 / 1,190 / 621} \\
+        & 50\% (750) — A (\texttt{raw})       & 75.78\% & 23.03\% & 70.36\% & 57.61\% & 71.15\% & 127 / 231 / 1,371 / 595 \\
+        & 50\% (750) — B (\texttt{platt})     & 75.15\% & 23.63\% & 66.82\% & 59.05\% & 71.50\% & 122 / 280 / 1,367 / 615 \\
+        & \textbf{50\% (750) — C (\texttt{5flags})} & \textbf{73.89\%} & \textbf{24.83\%} & \textbf{63.66\%} & \textbf{60.03\%} & \textbf{72.78\%} & \textbf{121 / 352 / 1,434 / 598} \\
 \bottomrule
 \end{tabular}%
 }
@@ -376,7 +376,7 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.07\% & 32.08\% & 74.76\% & 
 
 \textbf{Nhận xét chính trên \texttt{EVAL-BDD} (đối chiếu Memo WBS 1.1.3):}
 \begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
-    \item \textbf{Đạt tiêu chí SC và O3:} Chính sách C có $\operatorname{Error\ Recall}$ cao nhất ở cả $3$ mốc ($46.23\% / 58.31\% / 69.10\%$, nhỉnh hơn A/B từ $1.1\text{--}1.4$ điểm) và $\operatorname{ECE}$ giảm $0.1761 \to 0.0046$. Tại $40\%$ review (Pass $60\%$), C loại bỏ được $58.31\%$ tổng số lỗi — cắt $\operatorname{Final\ Dataset\ Leakage}$ từ $47.76\% \to \mathbf{19.91\%}$ (bắt được $60.2\%$ \texttt{wrong\_cls}, $62.2\%$ \texttt{loc\_err}, $59.9\%$ \texttt{fp\_err} và $56.4\%$ \texttt{fn\_err}). Các mục tiêu ngưỡng số \texttt{O1, O2, O4, C1} chờ mentor chốt theo Memo.
+    \item \textbf{Đạt tiêu chí SC và O3:} Chính sách C có $\operatorname{Error\ Recall}$ cao nhất ở cả $3$ mốc ($46.26\% / 58.38\% / 69.15\%$, nhỉnh hơn A/B từ $1.0\text{--}1.3$ điểm) và $\operatorname{ECE}$ giảm $0.1761 \to 0.0046$. Tại $40\%$ review (Pass $60\%$), C loại bỏ được $58.38\%$ tổng số lỗi — cắt $\operatorname{Final\ Dataset\ Leakage}$ từ $48.45\% \to \mathbf{20.16\%}$ (bắt được $58.5\%$ \texttt{wrong\_cls}, $62.2\%$ \texttt{loc\_err}, $60.8\%$ \texttt{fp\_err} và $56.3\%$ \texttt{fn\_err}). Các mục tiêu ngưỡng số \texttt{O1, O2, O4, C1} chờ mentor chốt theo Memo.
     \item \textbf{Kiểm chứng trực quan và giới hạn của Policy:} Các ca lỗi nặng đều bị chặn đúng (vd \texttt{2954b457-c58e8b45.jpg}: $S_C = 12.39$, đủ $5$ cờ, $7$ lỗi sai lớp + $7$ FN). Ngược lại, ca lọt lưới \texttt{2890344b-4377e24b.jpg} ($S_C = 8.22 < 9.4553$, có $24$ lỗi với $15$ FN) cho thấy giới hạn tự nhiên của bộ lọc khi mô hình bỏ sót hoàn toàn vật thể mà không sinh ra cả candidate mờ — khẳng định vai trò bắt buộc của \textbf{Spot-check 5\%} trên nhánh Auto-Accept.
 \end{itemize}
 
@@ -399,10 +399,34 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.07\% & 32.08\% & 74.76\% & 
 }{}
 
 % ==============================================================================
-\section{Kế hoạch Bước cuối: \texttt{PILOT} (8,000 Ảnh), Spot-check 5\% \& Estimator CVAT}
+\section{Kết quả Hold-out \texttt{PILOT} (8,000 Ảnh), Spot-check 5\% \& Estimator CVAT}
 % ==============================================================================
 
-\notebox{\textbf{[LƯU Ý QUY TRÌNH — KHÓA THAM SỐ TRƯỚC KHI CHẠY PILOT]} Bộ tham số \texttt{Policy final} (\texttt{Expected-Error SUM 5-Flag}: $T^*=0.7059$, $b^*=+0.9618$, $\tau_{\text{BDD}}^*=9.4553$ tại Budget $40\%$, KITTI lọc chặt $5$ lớp chung) đã được \textbf{khóa cứng}. Trên \texttt{PILOT}, hệ thống \textbf{KHÔNG so sánh lại A/B/C và KHÔNG chỉnh sửa Policy} — chỉ chạy đúng $1$ lần để báo cáo số liệu cuối khách quan và bấm giờ người thật trên CVAT.}
+\notebox{\textbf{[NGUYÊN TẮC HOLD-OUT]} Toàn bộ tham số \texttt{Policy final} (\texttt{Expected-Error SUM 5-Flag}: $T^*=0.7059$, $b^*=+0.9618$, $\tau_{\text{BDD}}^*=9.4553$ tại Budget $40\%$, KITTI lọc chặt $5$ lớp chung) được \textbf{khóa cứng} trước khi chạy \texttt{PILOT} — không so sánh lại A/B/C và không chỉnh sửa Policy.}
+
+\subsection{Kết quả chính thức trên tập Hold-out \texttt{PILOT} (\texttt{results/pilot/pilot\_final\_report.json})}
+Chạy \texttt{kaggle/5\_pilot.ipynb} đúng $1$ lần trên $8{,}000$ ảnh \texttt{PILOT} chưa từng thấy (khớp $1$--$1$ chuẩn) cho thấy hệ thống tổng quát hóa cực kỳ ổn định so với \texttt{EVAL}:
+\begin{table}[H]
+\centering
+\caption{Kết quả Hold-out chính thức trên tập \texttt{PILOT} ($8{,}000$ ảnh, khớp $1$--$1$ chuẩn, \texttt{Policy final} khóa cứng).}
+\label{tab:pilot_final}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Domain & ECE (Raw $\to$ Platt) & Pass (WR) & ErrRec & FinalLeak (gốc) & AutoErr & AutoPrec / AutoRec & Spot-check 5\% (CI95 Upper) \\
+\midrule
+\textbf{\texttt{PILOT-BDD}} ($6{,}500$, $\tau^*=9.4553$) & $0.1752 \to \mathbf{0.0048}$ & \textbf{58.78\%} & \textbf{60.21\%} & \textbf{19.26\%} ($48.41\%$) & $46.91\%$ & $76.96\% / 63.42\%$ & $46.42\% \pm 1.70\%$ ($48.12\%$) \\
+\texttt{PILOT-KITTI} (bổ sung, 5 lớp, 40\%) & $0.2184 \to 0.3325$ & $60.00\%$ & $64.52\%$ & $33.69\%$ ($94.95\%$) & $70.06\%$ & $56.34\% / 70.49\%$ & $66.54\% \pm 5.80\%$ ($72.34\%$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+\begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
+    \item \textbf{Khẳng định O3 \& độ ổn định trên Hold-out BDD:} $\operatorname{ECE}$ giảm $-97.3\%$ ($0.1752 \to 0.0048$); review $2{,}679/6{,}500$ ảnh ($41.22\%$) nhưng bắt được $\mathbf{60.21\%}$ tổng số lỗi (hiệu suất lọc $1.46\times$ ngẫu nhiên), cắt $\operatorname{FinalLeak}$ từ $48.41\% \to \mathbf{19.26\%}$. Phân rã $4$ loại lỗi lọt: $1{,}342 / 4{,}279 / 6{,}706 / 18{,}131$ (so với gốc $3{,}151 / 12{,}315 / 17{,}597 / 43{,}479$).
+    \item \textbf{Kiểm định mẫu Spot-check 5\%:} Trên $191$ ảnh Auto-Accept ($3{,}298$ GT) của \texttt{PILOT-BDD}, ước lượng $\hat{p} = 46.42\% \pm 1.70\%$ (khoảng tin cậy $95\%$: $[44.72\%, 48.12\%]$) ôm trọn giá trị thật toàn nhánh Auto-Accept ($46.91\%$). Trên \texttt{PILOT-KITTI} ($45$ ảnh, $254$ GT), khoảng $[60.74\%, 72.34\%]$ cũng ôm trọn giá trị thật ($70.06\%$), đồng thời phát hiện thêm $2{,}527$ đối tượng thuộc $5$ lớp BDD-only.
+\end{itemize}
 
 \subsection{Công thức Spot-check 5\% (Wald CI 95\%) và Estimator CVAT}
 \begin{enumerate}[leftmargin=1.6em, itemsep=0.2em]
