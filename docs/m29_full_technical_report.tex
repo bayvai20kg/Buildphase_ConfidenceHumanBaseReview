@@ -135,10 +135,10 @@ Mô hình / Giai đoạn & \texttt{imgsz} & Prec & Rec & mAP50 & mAP50-95 & Ghi 
 % ==============================================================================
 
 \subsection{Công thức IoU, ECE, Temperature Scaling và Platt Scaling}
-Trên tập \texttt{CALIB} ($4{,}000$ ảnh BDD, $N = 80{,}923$ box dự đoán chính có $\text{conf} \ge 0.25$), mỗi box $(b_i, c_i)$ được gán nhãn đúng/sai nhị phân $y_i \in \{0, 1\}$ theo độ chồng lấn $\operatorname{IoU}$:
+Trên CALIB, 80.923 box dự đoán có confidence từ 0,25 trở lên. Thuật toán duyệt box theo confidence giảm dần. Mỗi box được gán nhãn từ cùng phép ghép với GT chưa sử dụng ở bước chấm lỗi. Gọi $g_i$ là GT được ghép với box $i$.
 \begin{equation}
     \operatorname{IoU}(b_1, b_2) = \frac{\operatorname{Area}(b_1 \cap b_2)}{\operatorname{Area}(b_1) + \operatorname{Area}(b_2) - \operatorname{Area}(b_1 \cap b_2)}, \qquad
-    y_i = \mathbb{I}\!\left(\exists\, (b_g, c_g) \in G \;:\; c_i = c_g \;\wedge\; \operatorname{IoU}(b_i, b_g) \ge 0.50\right).
+    y_i = \mathbb{I}\!\left(g_i\ \text{được ghép},\ c_i = c_{g_i},\ \operatorname{IoU}(b_i,b_{g_i}) \ge 0.50\right).
 \end{equation}
 Chia khoảng $(0, 1]$ thành $M = 10$ bin đều $B_m = (\frac{m-1}{10}, \frac{m}{10}]$, sai số hiệu chỉnh kỳ vọng \textbf{ECE} được tính bởi:
 \begin{equation}
@@ -157,7 +157,7 @@ Chuyển xác suất thô $\tilde{p}_i = \operatorname{clip}(p_{\text{raw},i}, 1
 \emph{Trong đó:} $z_i$ là logit của confidence thô; $\sigma(\cdot)$ là hàm Sigmoid; $T > 0$ là hệ số nhiệt độ điều chỉnh độ dốc; $b \in \mathbb{R}$ là độ dịch (bias) giúp tịnh tiến toàn bộ đường cong xác suất; $(T^*, b^*)$ là cặp tham số tối ưu học bằng \texttt{L-BFGS-B} trên \texttt{CALIB} và được khóa cứng cho \texttt{EVAL} và \texttt{PILOT}.
 
 \subsection{Vì sao chọn Platt Scaling thay cho Temperature Scaling?}
-Trên \texttt{CALIB}, \texttt{YOLOv11l} bị \textbf{underconfident} trên cả $8$ bin ($\operatorname{acc} > \operatorname{conf}$, $\operatorname{ECE}_{\text{raw}} = 0.1756$) do nhãn mềm TAL nén điểm confidence thấp hơn tỷ lệ đúng nhị phân tại $\operatorname{IoU} \ge 0.50$. Temperature Scaling $1$ tham số bị cố định tại điểm $(0.5, 0.5)$ vì $\sigma(0/T) = 0.5$ với mọi $T$: khi $T^* = 0.6647 < 1$, nửa trên ($p > 0.5$) được đẩy sát thực tế nhưng nửa dưới ($p < 0.5$) bị kéo tụt xuống thấp hơn nữa, nên $\operatorname{ECE}$ chỉ giảm nhẹ còn $0.1539$. Bổ sung tham số dịch $b$ trong \textbf{Platt Scaling} tháo chốt tại $z = 0$ và giải quyết triệt để:
+Trên cùng dữ liệu CALIB dùng để fit, ECE thô là $0.1616$. Temperature Scaling giữ điểm $(0.5,0.5)$ cố định và cho ECE $0.1377$. Tham số dịch của Platt cho phép hiệu chỉnh cả tại điểm này. EVAL và PILOT dùng lại đúng hai tham số đã khóa.
 
 \begin{table}[H]
 \centering
@@ -169,10 +169,10 @@ Trên \texttt{CALIB}, \texttt{YOLOv11l} bị \textbf{underconfident} trên cả 
 \toprule
 Tập / Phương pháp & Tham số tối ưu & ECE & Mức giảm so với Raw \\
 \midrule
-\texttt{CALIB} — Raw Confidence & --- & $0.1756$ & Baseline (\emph{Underconfident}) \\
-\texttt{CALIB} — Temperature Scaling (1 tham số) & $T^* = 0.6647$ & $0.1539$ & $-12.4\%$ \\
-\textbf{\texttt{CALIB} — Platt Scaling (2 tham số — Khóa)} & $\mathbf{T^* = 0.7059,\; b^* = +0.9618}$ & $\mathbf{0.0055}$ & $\mathbf{-96.9\%}$ \\
-\textbf{\texttt{EVAL-BDD} — Kiểm chứng O3 (không fit lại)} & Khóa $(0.7059,\; +0.9618)$ & $\mathbf{0.1761 \to 0.0046}$ & $\mathbf{-97.4\%}$ (\textbf{ĐẠT O3}) \\
+\texttt{CALIB} — Raw Confidence & --- & $0.1616$ & Baseline (\emph{Underconfident}) \\
+\texttt{CALIB} — Temperature Scaling (1 tham số) & $T^* = 0.6326$ & $0.1377$ & $-14.8\%$ \\
+\textbf{\texttt{CALIB} — Platt Scaling (2 tham số — Khóa)} & $\mathbf{T^* = 0.6650,\; b^* = +0.8718}$ & $\mathbf{0.0029}$ & $\mathbf{-98.2\%}$ \\
+\textbf{\texttt{EVAL-BDD} — Kiểm chứng O3 (không fit lại)} & Khóa $(0.6650,\; +0.8718)$ & $\mathbf{0.1613 \to 0.0037}$ & $\mathbf{-97.7\%}$ (\textbf{ĐẠT O3}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -181,7 +181,7 @@ Tập / Phương pháp & Tham số tối ưu & ECE & Mức giảm so với Raw \
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.66\textwidth]{reliability_diagram_platt.png}
-    \caption{Reliability Diagram trên \texttt{CALIB}: Raw vs.\ Temperature Scaling vs.\ Platt Scaling ($\operatorname{ECE} = 0.0055$).}
+    \caption{Reliability Diagram trên \texttt{CALIB}: Raw vs.\ Temperature Scaling vs.\ Platt Scaling ($\operatorname{ECE} = 0.0029$).}
 \end{figure}
 }{}
 
@@ -232,7 +232,7 @@ STT & Tên cờ (\texttt{flag}) & Định nghĩa biến đếm & Trọng số & 
 
 \textbf{Ý nghĩa và vai trò bắt lỗi của từng cờ:}
 \begin{enumerate}[leftmargin=1.6em, itemsep=0.18em]
-    \item \textbf{\texttt{low\_confidence} ($1.00$):} Vì $p_{\text{cal},i}$ đã được hiệu chỉnh chuẩn ($\operatorname{ECE}=0.0055$), $(1 - p_{\text{cal},i})$ chính là xác suất sai thật của box $i$. Tổng trên toàn ảnh ước lượng số box lỗi do mô hình thiếu chắc chắn (\texttt{FP}, \texttt{WrongCls}, \texttt{LocErr}); ảnh trống ($H = \emptyset$) cũng được gắn cờ tránh bỏ sót toàn bộ.
+    \item \textbf{\texttt{low\_confidence}}: Tổng $(1-p_{\mathrm{cal}})$ trên các box chính đóng góp vào điểm ảnh. Hàng đợi ghi cả số box dưới ngưỡng 0,55 để reviewer biết mức độ kích hoạt.
     \item \textbf{\texttt{abnormal\_size} ($+0.30$/box):} Bắt các box siêu nhỏ ($< 15\times 15\text{ px}$, khớp chuẩn \texttt{workflow/review\_guideline.md}) vốn dễ là nhiễu nền (\texttt{FP}) hoặc đèn/biển báo xa bị lệch biên (\texttt{LocErr}).
     \item \textbf{\texttt{spatial\_overlap} ($+0.50$/cặp):} Bắt hai box đè lên nhau bất thường — cùng lớp $\operatorname{IoU}>0.55$ (trùng box chưa bị NMS xóa hết) hoặc khác lớp $\operatorname{IoU}>0.70$ (phân vân gán 2 nhãn cho 1 vật thể, vd \texttt{car}/\texttt{truck}). Đây là tín hiệu lỗi rõ rệt nhất nên mang trọng số cao nhất.
     \item \textbf{\texttt{false\_negative\_risk} ($+0.35$/box):} Đếm số ứng viên yếu vùng $[0.10, 0.25)$ bị loại ở bước pre-label. Khi xuất hiện nhiều ($n_{\text{low}} \ge 8$), đó là dấu hiệu cảnh đông/xa/ban đêm đang bị bỏ sót nhiều vật thể thật (\texttt{FN} — chiếm $58.7\%$ tổng lỗi trên BDD100K).
@@ -258,9 +258,9 @@ Với ngân sách review mục tiêu $r \in \{30\%, 40\%, 50\%\}$, ngưỡng c�
 \toprule
 Ngân sách Review (Workload Reduction) & A (\texttt{A\_raw\_conf}) & B (\texttt{B\_platt\_only}) & \textbf{C (\texttt{C\_platt\_5flags})} \\
 \midrule
-30\% Review (Giảm 70\% công) & $\tau = 10.5802$ & $\tau = 6.0807$ & $\mathbf{\tau = 10.9778}$ \\
-\textbf{40\% Review (Giảm 60\% công — Mặc định)} & $\tau = 9.1582$ & $\tau = 5.2558$ & $\mathbf{\tau = 9.4553}$ \\
-50\% Review (Giảm 50\% công) & $\tau = 7.9075$ & $\tau = 4.4573$ & $\mathbf{\tau = 8.0360}$ \\
+30\% Review (70\% ảnh tự nhận) & $\tau = 10.5802$ & $\tau = 6.4376$ & $\mathbf{\tau = 11.3622}$ \\
+\textbf{40\% Review (60\% ảnh tự nhận — Mặc định)} & $\tau = 9.1582$ & $\tau = 5.5629$ & $\mathbf{\tau = 9.7721}$ \\
+50\% Review (50\% ảnh tự nhận) & $\tau = 7.9075$ & $\tau = 4.7242$ & $\mathbf{\tau = 8.2995}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -271,7 +271,7 @@ Quy chuẩn thao tác cho reviewer trên CVAT được tài liệu hóa chi ti�
 \label{sec:eval}
 % ==============================================================================
 
-\subsection{Định nghĩa toán học và Giải thích chi tiết 4 loại lỗi (\texttt{evaluate\_image\_errors})}
+\subsection{Định nghĩa toán học và Giải thích chi tiết 4 loại lỗi (\texttt{match\_predictions})}
 Trên tập box dự đoán chính $H_x$ ($\text{conf} \ge 0.25$, sắp xếp theo $\text{conf}$ giảm dần) và tập Ground Truth $G_x$ của ảnh $x$ (riêng \texttt{kitti} chỉ xét $5$ lớp chung), áp dụng \textbf{khớp $1$--$1$ tham lam} (mỗi box GT chỉ được khớp tối đa $1$ lần để tránh đếm trùng TP khi có box đè nhau): với mỗi $p \in H_x$ tìm GT chưa khớp gần nhất $g^*(p) = \arg\max_{g \in G_x \setminus \mathcal{M}} \operatorname{IoU}(p, g)$ và $\operatorname{iou}^*(p) = \operatorname{IoU}(p, g^*(p))$:
 \begin{align}
     \text{tp}_x &= \sum_{p \in H_x} \mathbb{I}\!\left(\operatorname{iou}^*(p) \ge 0.50 \;\wedge\; c_p = c_{g^*(p)}\right), \\
@@ -325,7 +325,7 @@ Gọi $\mathcal{R}$ là nhánh Review (giả lập người sửa sạch $100\%$
 \end{itemize}
 
 \subsection{Kết quả Benchmark Công bằng ở Cùng \% Review (\texttt{results/eval/eval\_final\_report.json})}
-Để so sánh khách quan theo đúng yêu cầu Memo (tránh trường hợp một chính sách đẩy nhiều ảnh hơn nên tự nhiên có Error Recall cao hơn), $3$ chính sách A / B / C được đánh giá tại \textbf{đúng cùng số lượng ảnh review} ($30\%$, $40\%$, $50\%$). Ngoài ra, nhóm cũng kiểm chứng đối chứng với biến thể chia mật độ $|H|^{0.60}$ ở đúng cùng $40\%$ review và xác nhận công thức \texttt{SUM} ($\alpha=0$) vượt trội hoàn toàn: trên BDD đạt $58.31\%$ vs.\ $56.90\%$ ($+1.41\%$), trên KITTI $5$ lớp chung đạt $64.03\%$ vs.\ $58.13\%$ ($+5.90\%$), do tổng lỗi $E_x$ tỷ lệ thuận trực tiếp với mật độ vật thể trong ảnh.
+Ba chính sách A/B/C, baseline đếm box có confidence từ 0,10 và baseline chọn ngẫu nhiên được so ở cùng ngân sách. EVAL đã được dùng để chọn SUM. Với giao thức cũ, ablation SUM/v1 trên BDD là $58.31\%/56.90\%$ ở 40\% review. Bảng dưới dùng nhãn ghép 1--1 cho cả Platt và chấm lỗi. Số cuối của công thức đã khóa lấy từ PILOT-BDD.
 
 \begin{table}[H]
 \centering
@@ -339,28 +339,28 @@ Gọi $\mathcal{R}$ là nhánh Review (giả lập người sửa sạch $100\%$
 Domain & Exact Review / Policy & ErrRec & FinalLeak & AutoErr & AutoPrec & AutoRec & Lỗi lọt (\texttt{cls/loc/fp/fn}) \\
 \midrule
 BDD100K & 30\% (1,950) — A (\texttt{raw})       & 45.05\% & 26.62\% & 48.83\% & 76.15\% & 61.45\% & 1,718 / 6,047 / 8,909 / 25,633 \\
-(6,500) & 30\% (1,950) — B (\texttt{platt})     & 45.03\% & 26.63\% & 48.20\% & 76.63\% & 61.91\% & 1,761 / 5,947 / 8,875 / 25,741 \\
-        & \textbf{30\% (1,950) — C (\texttt{5flags})} & \textbf{46.26\%} & \textbf{26.03\%} & \textbf{47.37\%} & \textbf{76.56\%} & \textbf{62.94\%} & \textbf{1,732 / 6,093 / 9,003 / 24,545} \\
+(6,500) & 30\% (1,950) — B (\texttt{platt})     & 45.00\% & 26.65\% & 48.19\% & 76.63\% & 61.92\% & 1,765 / 5,944 / 8,882 / 25,756 \\
+        & \textbf{30\% (1,950) — C (\texttt{5flags})} & \textbf{46.22\%} & \textbf{26.06\%} & \textbf{47.39\%} & \textbf{76.57\%} & \textbf{62.90\%} & \textbf{1,738 / 6,089 / 8,992 / 24,590} \\
 \cmidrule{2-8}
         & 40\% (2,600) — A (\texttt{raw})       & 57.08\% & 20.79\% & 48.93\% & 76.41\% & 61.24\% & 1,353 / 4,544 / 6,870 / 20,276 \\
-        & 40\% (2,600) — B (\texttt{platt})     & 57.14\% & 20.77\% & 47.92\% & 77.15\% & 61.95\% & 1,372 / 4,464 / 6,802 / 20,362 \\
-        & \textbf{40\% (2,600) — C (\texttt{5flags})} & \textbf{58.38\%} & \textbf{20.16\%} & \textbf{46.92\%} & \textbf{76.97\%} & \textbf{63.26\%} & \textbf{1,333 / 4,647 / 6,950 / 19,113} \\
+        & 40\% (2,600) — B (\texttt{platt})     & 57.16\% & 20.76\% & 47.86\% & 77.18\% & 62.02\% & 1,372 / 4,455 / 6,811 / 20,347 \\
+        & \textbf{40\% (2,600) — C (\texttt{5flags})} & \textbf{58.40\%} & \textbf{20.16\%} & \textbf{46.93\%} & \textbf{76.96\%} & \textbf{63.25\%} & \textbf{1,331 / 4,645 / 6,946 / 19,110} \\
 \cmidrule{2-8}
         & 50\% (3,250) — A (\texttt{raw})       & 68.00\% & 15.50\% & 48.91\% & 76.70\% & 61.29\% & 1,006 / 3,237 / 5,137 / 15,255 \\
-        & 50\% (3,250) — B (\texttt{platt})     & 68.15\% & 15.43\% & 47.69\% & 77.46\% & 62.21\% & 1,028 / 3,189 / 5,091 / 15,215 \\
-        & \textbf{50\% (3,250) — C (\texttt{5flags})} & \textbf{69.15\%} & \textbf{14.95\%} & \textbf{46.28\%} & \textbf{77.62\%} & \textbf{63.83\%} & \textbf{974 / 3,282 / 5,190 / 14,304} \\
+        & 50\% (3,250) — B (\texttt{platt})     & 68.12\% & 15.44\% & 47.63\% & 77.54\% & 62.24\% & 1,028 / 3,178 / 5,086 / 15,252 \\
+        & \textbf{50\% (3,250) — C (\texttt{5flags})} & \textbf{69.14\%} & \textbf{14.95\%} & \textbf{46.27\%} & \textbf{77.64\%} & \textbf{63.82\%} & \textbf{975 / 3,281 / 5,182 / 14,324} \\
 \midrule
 KITTI   & 30\% (450) — A (\texttt{raw})       & 54.75\% & 43.04\% & 78.11\% & 53.22\% & 70.79\% & 226 / 515 / 2,718 / 883 \\
-(1,500, & 30\% (450) — B (\texttt{platt})     & 54.49\% & 43.28\% & 74.68\% & 54.55\% & 71.17\% & 223 / 563 / 2,681 / 900 \\
-5 lớp   & \textbf{30\% (450) — C (\texttt{5flags})} & \textbf{52.91\%} & \textbf{44.78\%} & \textbf{74.00\%} & \textbf{54.63\%} & \textbf{71.81\%} & \textbf{225 / 619 / 2,797 / 877} \\
+(1,500, & 30\% (450) — B (\texttt{platt})     & 54.47\% & 43.30\% & 74.62\% & 54.57\% & 71.19\% & 223 / 565 / 2,682 / 899 \\
+5 lớp   & \textbf{30\% (450) — C (\texttt{5flags})} & \textbf{52.98\%} & \textbf{44.72\%} & \textbf{73.86\%} & \textbf{54.71\%} & \textbf{71.83\%} & \textbf{223 / 618 / 2,791 / 880} \\
 \cmidrule{2-8}
 chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 54.82\% & 70.95\% & 167 / 362 / 2,003 / 729 \\
-        & 40\% (600) — B (\texttt{platt})     & 65.35\% & 32.96\% & 71.18\% & 56.45\% & 71.51\% & 177 / 406 / 1,994 / 748 \\
-        & \textbf{40\% (600) — C (\texttt{5flags})} & \textbf{63.89\%} & \textbf{34.34\%} & \textbf{69.16\%} & \textbf{57.02\%} & \textbf{72.34\%} & \textbf{176 / 477 / 2,079 / 733} \\
+        & 40\% (600) — B (\texttt{platt})     & 65.33\% & 32.98\% & 71.06\% & 56.47\% & 71.47\% & 177 / 411 / 1,991 / 748 \\
+        & \textbf{40\% (600) — C (\texttt{5flags})} & \textbf{63.98\%} & \textbf{34.26\%} & \textbf{69.11\%} & \textbf{57.05\%} & \textbf{72.35\%} & \textbf{176 / 475 / 2,073 / 732} \\
 \cmidrule{2-8}
         & 50\% (750) — A (\texttt{raw})       & 75.78\% & 23.03\% & 70.36\% & 57.61\% & 71.15\% & 127 / 231 / 1,371 / 595 \\
-        & 50\% (750) — B (\texttt{platt})     & 75.15\% & 23.63\% & 66.82\% & 59.05\% & 71.50\% & 122 / 280 / 1,367 / 615 \\
-        & \textbf{50\% (750) — C (\texttt{5flags})} & \textbf{73.89\%} & \textbf{24.83\%} & \textbf{63.66\%} & \textbf{60.03\%} & \textbf{72.78\%} & \textbf{121 / 352 / 1,434 / 598} \\
+        & 50\% (750) — B (\texttt{platt})     & 75.12\% & 23.66\% & 66.58\% & 59.14\% & 71.55\% & 122 / 283 / 1,367 / 615 \\
+        & \textbf{50\% (750) — C (\texttt{5flags})} & \textbf{73.94\%} & \textbf{24.78\%} & \textbf{63.52\%} & \textbf{60.08\%} & \textbf{72.82\%} & \textbf{124 / 350 / 1,430 / 596} \\
 \bottomrule
 \end{tabular}%
 }
@@ -370,14 +370,14 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{eval_fair_comparison.png}
-    \caption{Đường cong so sánh công bằng \texttt{Error Recall @ Exact \% Review} của A / B / C trên \texttt{EVAL-BDD} và \texttt{EVAL-KITTI}.}
+    \caption{Đường cong so sánh công bằng \texttt{Error Recall @ Exact \% Review} của A, B, C, đếm box và chọn ngẫu nhiên trên \texttt{EVAL-BDD} và \texttt{EVAL-KITTI}.}
 \end{figure}
 }{}
 
 \textbf{Nhận xét chính trên \texttt{EVAL-BDD} (đối chiếu Memo WBS 1.1.3):}
 \begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
-    \item \textbf{Đạt tiêu chí SC và O3:} Chính sách C có $\operatorname{Error\ Recall}$ cao nhất ở cả $3$ mốc ($46.26\% / 58.38\% / 69.15\%$, nhỉnh hơn A/B từ $1.0\text{--}1.3$ điểm) và $\operatorname{ECE}$ giảm $0.1761 \to 0.0046$. Tại $40\%$ review (Pass $60\%$), C loại bỏ được $58.38\%$ tổng số lỗi — cắt $\operatorname{Final\ Dataset\ Leakage}$ từ $48.45\% \to \mathbf{20.16\%}$ (bắt được $58.5\%$ \texttt{wrong\_cls}, $62.2\%$ \texttt{loc\_err}, $60.8\%$ \texttt{fp\_err} và $56.3\%$ \texttt{fn\_err}). Các mục tiêu ngưỡng số \texttt{O1, O2, O4, C1} chờ mentor chốt theo Memo.
-    \item \textbf{Kiểm chứng trực quan và giới hạn của Policy:} Các ca lỗi nặng đều bị chặn đúng (vd \texttt{2954b457-c58e8b45.jpg}: $S_C = 12.39$, đủ $5$ cờ, $7$ lỗi sai lớp + $7$ FN). Ngược lại, ca lọt lưới \texttt{2890344b-4377e24b.jpg} ($S_C = 8.22 < 9.4553$, có $24$ lỗi với $15$ FN) cho thấy giới hạn tự nhiên của bộ lọc khi mô hình bỏ sót hoàn toàn vật thể mà không sinh ra cả candidate mờ — khẳng định vai trò bắt buộc của \textbf{Spot-check 5\%} trên nhánh Auto-Accept.
+    \item \textbf{SC và O3.} Ở 40\% review trên EVAL-BDD, C bắt $58.40\%$ lỗi, confidence thô $57.08\%$, Platt-only $57.16\%$, đếm box $58.16\%$ và chọn đều có kỳ vọng $40\%$. ECE giảm từ $0.1613$ xuống $0.0037$.
+    \item \textbf{Ngưỡng khóa từ CALIB.} Tại $\tau=9.77207914$, EVAL-BDD đưa 2.707/6.500 ảnh vào review, tự nhận $58.35\%$ số ảnh và bắt $60.12\%$ lỗi. Các ví dụ ảnh minh họa được tạo trước lần hiệu chỉnh lại.
 \end{itemize}
 
 \subsection{Báo cáo bổ sung trên \texttt{KITTI}: Domain Shift, Khác biệt Quy chuẩn Nhãn \& Khuyến nghị}
@@ -385,8 +385,8 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 
 \begin{enumerate}[leftmargin=1.6em, itemsep=0.15em]
     \item \textbf{Khác quy chuẩn gán nhãn vật thể nhỏ:} KITTI không gán nhãn vật thể quá nhỏ ở xa ($h < 25\text{ px}$), trong khi model học từ BDD100K vẫn phát hiện tốt $\implies$ \textbf{$75.6\%$ tổng số FP trên KITTI} ($4{,}000 / 5{,}288$ box) là xe thật cao $< 25\text{ px}$. Nếu lọc đồng bộ $h \ge 25\text{ px}$, Precision gốc tăng $47.25\% \to \mathbf{64.97\%}$ và $\operatorname{AutoErrRate}$ @40\% giảm $74.76\% \to \mathbf{41.06\%}$.
     \item \textbf{Khác định nghĩa lớp:} KITTI bỏ qua $5$ lớp BDD-only (model phát hiện thêm $2{,}647$ vật thể hợp lệ ngoài GT KITTI) và ánh xạ \texttt{Van} $\to$ \texttt{car} trong khi model BDD dễ đoán sang \texttt{truck}.
-    \item \textbf{Ngược chiều Platt Scaling:} Do lệch góc camera và khung hình ($1242\times 375$ vs.\ $1280\times 720$), tỷ lệ TP tụt $76.47\% \to 47.25\%$ (từ \emph{underconfident} sang \emph{overconfident}). Tham số $b^* = +0.9618$ học trên BDD bị ngược dấu (fit lại trên KITTI cho $T \approx 0.41,\; b \approx -1.99$), làm $\operatorname{ECE}$ tăng $0.2187 \to 0.3298$.
-    \item \textbf{Khác mật độ vật thể:} Ảnh KITTI thưa hơn BDD ($\sim 9.9$ vs.\ $\sim 20.4$ box/ảnh), nên không thể dùng chung ngưỡng $\tau_{\text{BDD}}^* = 9.4553$.
+    \item \textbf{Hiệu chỉnh xác suất trên miền mới.} Dùng Platt học trên BDD làm ECE của EVAL-KITTI tăng từ $0.2318$ lên $0.3325$.
+    \item \textbf{Khác mật độ vật thể:} Ảnh KITTI thưa hơn BDD ($\sim 9.9$ vs.\ $\sim 20.4$ box/ảnh), nên không thể dùng chung ngưỡng $\tau_{\text{BDD}}^* = 9.7721$.
 \end{enumerate}
 \textbf{Khuyến nghị cho miền mới (KITTI):} Không ép dùng chung một bộ Policy cho hai bộ dữ liệu khác hẳn quy chuẩn gán nhãn. Khi triển khai thật trên KITTI cần \textbf{(1) thiết kế Review Policy riêng} (tái hiệu chỉnh Platt, đặt $\tau$ riêng theo phân vị miền đích và đồng bộ cờ theo quy ước $h \ge 25\text{ px}$) hoặc \textbf{(2) fine-tune riêng model} trên dữ liệu KITTI. (Với model chưa fine-tune hiện tại, trần lý thuyết biết trước GT ở $40\%$ là $68.39\%$, nên mức $64\text{--}66\%$ đã tiệm cận trần.)
 
@@ -402,10 +402,10 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 
 \section{Kết quả Hold-out \texttt{PILOT} (8,000 Ảnh), Spot-check 5\% \& Estimator CVAT}
 % ==============================================================================
 
-\notebox{\textbf{[NGUYÊN TẮC HOLD-OUT]} Toàn bộ tham số \texttt{Policy final} (\texttt{Expected-Error SUM 5-Flag}: $T^*=0.7059$, $b^*=+0.9618$, $\tau_{\text{BDD}}^*=9.4553$ tại Budget $40\%$, KITTI lọc chặt $5$ lớp chung) được \textbf{khóa cứng} trước khi chạy \texttt{PILOT} — không so sánh lại A/B/C và không chỉnh sửa Policy.}
+\notebox{\textbf{[NGUYÊN TẮC HOLD-OUT]} Toàn bộ tham số \texttt{Policy final} (\texttt{Expected-Error SUM 5-Flag}: $T^*=0.6650$, $b^*=+0.8718$, $\tau_{\text{BDD}}^*=9.7721$ tại Budget $40\%$, KITTI lọc chặt $5$ lớp chung) được \textbf{khóa cứng} trước khi chạy \texttt{PILOT} — không so sánh lại A/B/C và không chỉnh sửa Policy.}
 
 \subsection{Kết quả chính thức trên tập Hold-out \texttt{PILOT} (\texttt{results/pilot/pilot\_final\_report.json})}
-Chạy \texttt{kaggle/5\_pilot.ipynb} đúng $1$ lần trên $8{,}000$ ảnh \texttt{PILOT} chưa từng thấy (khớp $1$--$1$ chuẩn) cho thấy hệ thống tổng quát hóa cực kỳ ổn định so với \texttt{EVAL}:
+Chạy lại trên cache của 8.000 ảnh PILOT với các tham số CALIB đã khóa cho kết quả sau. Hai cột lỗi lọt biểu diễn số lỗi trên 100 GT của toàn tập hoặc của riêng nhánh tự chấp nhận.
 \begin{table}[H]
 \centering
 \caption{Kết quả Hold-out chính thức trên tập \texttt{PILOT} ($8{,}000$ ảnh, khớp $1$--$1$ chuẩn, \texttt{Policy final} khóa cứng).}
@@ -417,40 +417,40 @@ Chạy \texttt{kaggle/5\_pilot.ipynb} đúng $1$ lần trên $8{,}000$ ảnh \te
 \toprule
 Domain & ECE (Raw $\to$ Platt) & Pass (WR) & ErrRec & FinalLeak (gốc) & AutoErr & AutoPrec / AutoRec & Spot-check 5\% (CI95 Upper) \\
 \midrule
-\textbf{\texttt{PILOT-BDD}} ($6{,}500$, $\tau^*=9.4553$) & $0.1752 \to \mathbf{0.0048}$ & \textbf{58.78\%} & \textbf{60.21\%} & \textbf{19.26\%} ($48.41\%$) & $46.91\%$ & $76.96\% / 63.42\%$ & $46.42\% \pm 1.70\%$ ($48.12\%$) \\
-\texttt{PILOT-KITTI} (bổ sung, 5 lớp, 40\%) & $0.2184 \to 0.3325$ & $60.00\%$ & $64.52\%$ & $33.69\%$ ($94.95\%$) & $70.06\%$ & $56.34\% / 70.49\%$ & $66.54\% \pm 5.80\%$ ($72.34\%$) \\
+\textbf{\texttt{PILOT-BDD}} ($6{,}500$, $\tau^*=9.7721$) & $0.1612 \to 0.0029$ & $58.88\%$ & $60.09\%$ & $19.32\ (48.41)$ & $46.91$ & $76.97\%\,/\, 63.41\%$ & $46.58\ \pm\ 2.75\ (49.33)$ \\
+\texttt{PILOT-KITTI} (bổ sung, 5 lớp, 40\%) & $0.2319 \to 0.3355$ & $60.00\%$ & $64.64\%$ & $33.57\ (94.95)$ & $69.89$ & $56.44\%\,/\, 70.50\%$ & $68.77\ \pm\ 13.13\ (81.90)$ \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 \begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
-    \item \textbf{Khẳng định O3 \& độ ổn định trên Hold-out BDD:} $\operatorname{ECE}$ giảm $-97.3\%$ ($0.1752 \to 0.0048$); review $2{,}679/6{,}500$ ảnh ($41.22\%$) nhưng bắt được $\mathbf{60.21\%}$ tổng số lỗi (hiệu suất lọc $1.46\times$ ngẫu nhiên), cắt $\operatorname{FinalLeak}$ từ $48.41\% \to \mathbf{19.26\%}$. Phân rã $4$ loại lỗi lọt: $1{,}342 / 4{,}279 / 6{,}706 / 18{,}131$ (so với gốc $3{,}151 / 12{,}315 / 17{,}597 / 43{,}479$).
-    \item \textbf{Kiểm định mẫu Spot-check 5\%:} Trên $191$ ảnh Auto-Accept ($3{,}298$ GT) của \texttt{PILOT-BDD}, ước lượng $\hat{p} = 46.42\% \pm 1.70\%$ (khoảng tin cậy $95\%$: $[44.72\%, 48.12\%]$) ôm trọn giá trị thật toàn nhánh Auto-Accept ($46.91\%$). Trên \texttt{PILOT-KITTI} ($45$ ảnh, $254$ GT), khoảng $[60.74\%, 72.34\%]$ cũng ôm trọn giá trị thật ($70.06\%$), đồng thời phát hiện thêm $2{,}527$ đối tượng thuộc $5$ lớp BDD-only.
+    \item Trên PILOT-BDD, 2.673 trong 6.500 ảnh vào hàng đợi. Error recall là $60.09\%$, ECE giảm từ $0.1612$ xuống $0.0029$.
+    \item Spot-check PILOT-BDD lấy 191 ảnh, gồm 1.485 lỗi và 3.188 vật thể chuẩn. Khoảng tin cậy 95\% cho mật độ là $[43.83,49.33]$ lỗi/100 GT. Trần vận hành chờ mentor duyệt.
 \end{itemize}
 
-\subsection{Công thức Spot-check 5\% (Wald CI 95\%) và Estimator CVAT}
+\subsection{Spot-check theo cụm ảnh và ước tính giờ công CVAT}
 \begin{enumerate}[leftmargin=1.6em, itemsep=0.2em]
     \item \textbf{Spot-check 5\% trên nhánh Auto-Accept \& Safety Feedback Loop (Production):}
-    Lấy mẫu ngẫu nhiên $\mathcal{S}_{5\%} \subset \mathcal{A}$ ($|\mathcal{S}_{5\%}| = \max(1, \lfloor 0.05|\mathcal{A}|\rfloor)$), gọi $n = \sum_{x \in \mathcal{S}_{5\%}} |G_x|$ và $\hat{p} = \frac{1}{n}\sum_{x \in \mathcal{S}_{5\%}} E_x$:
+    Lấy mẫu ngẫu nhiên không hoàn lại $n$ ảnh trong $N$ ảnh tự chấp nhận. Gọi $e_i,g_i$ là số lỗi và số GT của ảnh, $\hat R=\sum e_i/\sum g_i$, $s_d$ là độ lệch chuẩn mẫu của $e_i-\hat Rg_i$ và $\bar g$ là số GT trung bình trong mẫu.
     \begin{equation}
-        \operatorname{CI}_{95\%\text{ upper}} = \left(\hat{p} + 1.96\sqrt{\frac{\hat{p}(1 - \hat{p})}{n}}\right) \times 100\%, \qquad
-        \tau_{\text{new}}^* = \max\!\big(1.0,\; 0.85 \times \tau^*\big) \;\text{ khi }\; \operatorname{CI}_{95\%\text{ upper}} > \delta_{\max}.
+        U_{95}=100\left(\hat R+1.96\sqrt{\frac{1-n/N}{n}}\frac{s_d}{\bar g}\right),\qquad
+        \tau_{\mathrm{new}}=0.85\,\tau\quad \text{khi } U_{95}>\delta_{\max}.
     \end{equation}
-    \emph{Trong đó:} $\mathcal{S}_{5\%}$ là mẫu kiểm định ngẫu nhiên $5\%$ nhánh Auto-Accept; $n$ là tổng số vật thể GT trong mẫu; $\hat{p}$ là tỷ lệ lỗi lọt ước lượng; $1.96 = z_{0.975}$ là phân vị chuẩn tắc ở độ tin cậy $95\%$; $\delta_{\max}$ là trần lỗi lọt cho phép (chờ mentor chốt ở mục \texttt{C1} trong Memo); $\tau_{\text{new}}^*$ là ngưỡng siết chặt (giảm $15\%$) chỉ kích hoạt trong vận hành Production thực tế khi vượt trần.
+    $U_{95}$ là cận trên của khoảng hai phía 95\% theo ảnh, đơn vị lỗi/100 GT. Nếu chưa có trần đã duyệt, giữ ngưỡng khóa. Khi vượt trần, mô phỏng giảm ngưỡng và lấy mẫu lại. Mỗi khoảng mô tả riêng lần lấy mẫu đó.
     \item \textbf{Estimator Spreadsheet (tính từ log bấm giờ CVAT qua \texttt{scripts/build\_pilot\_estimator.py}):}
     \begin{align}
-        T_{\text{total}}\;(\text{phút công}) &= \frac{r \cdot N_{\text{prod}} \cdot \bar{t}_{\text{review}}}{60}, \qquad
-        \operatorname{Time\ Saving} = \left(1 - \frac{r \cdot \bar{t}_{\text{review}}}{\bar{t}_{\text{manual}}}\right)\times 100\%, \\
+        T_{\mathrm{total}}\;(\text{phút}) &= N_{\mathrm{prod}}[r\bar t_{\mathrm{review}}+(1-r)f\bar t_{\mathrm{spot}}]/60,\\
+        \operatorname{Time\ Saving} &= 100\left(1-\frac{60 T_{\mathrm{total}}}{N_{\mathrm{prod}}\bar t_{\mathrm{manual}}}\right),\\
         N_{\text{reviewers}} &= \left\lceil \frac{T_{\text{total}}}{H_{\text{shift}} \cdot 60 \cdot D_{\text{deadline}}} \right\rceil, \qquad
         \operatorname{MAPE} = \frac{1}{K}\sum_{k=1}^{K} \left|\frac{T_{\text{actual},k} - T_{\text{pred},k}}{T_{\text{actual},k}}\right| \times 100\%.
     \end{align}
-    \emph{Trong đó:} $r = |\mathcal{R}| / N_{\text{imgs}}$ là tỷ lệ ảnh phải review thực tế; $N_{\text{prod}}$ là quy mô lô ảnh Production; $\bar{t}_{\text{review}}, \bar{t}_{\text{manual}}$ (giây/ảnh) lần lượt là thời gian trung bình sửa ảnh pre-label trên CVAT và gán tay từ đầu; $T_{\text{total}}$ là tổng phút công dự báo; $N_{\text{reviewers}}$ là số nhân sự tối thiểu ($\lceil\cdot\rceil$ làm tròn lên) ứng với $H_{\text{shift}}$ giờ/ca và $D_{\text{deadline}}$ ngày; $T_{\text{actual},k}, T_{\text{pred},k}$ là thời gian thực tế và dự báo ở lô kiểm chứng thứ $k$; $\operatorname{MAPE}$ là sai số dự báo trung bình theo phần trăm.
+    $f$ là tỷ lệ spot-check trong nhánh tự chấp nhận. Các thời gian $\bar t$ có đơn vị giây/ảnh. Estimator ghi rõ nguồn đo hoặc giả định cho mỗi đại lượng và tính MAPE trên các lô ở nửa sau của mẫu timing bằng dự báo từ nửa đầu.
 \end{enumerate}
 
 \subsection{Quy trình thực thi bước cuối}
 \begin{enumerate}[leftmargin=1.6em, itemsep=0.15em]
     \item Chạy \texttt{kaggle/5\_pilot.ipynb} $1$ lần duy nhất trên $8{,}000$ ảnh \texttt{PILOT} $\to$ tải và giải nén \texttt{pilot\_results.zip} vào \texttt{results/pilot/} (gồm \texttt{pilot\_final\_report.json}, \texttt{review\_queue\_pilot.json}, \texttt{cvat\_pilot\_sample\_100\_coco.json}, \texttt{cvat\_pilot\_timing\_log.csv}).
-    \item Chạy \texttt{python scripts/build\_pilot\_estimator.py} để tự động gom Top-$100$ ảnh vào \texttt{results/pilot/cvat\_upload\_100\_images/}, upload lên CVAT kèm file COCO 1.0, bấm giờ thực tế $\ge 20$ ảnh (\texttt{review\_sec}) + $10\text{--}15$ ảnh gán tay (\texttt{manual\_sec}) rồi chạy lại script để xuất bảng \texttt{pilot\_estimator\_summary.csv}.
+    \item Chạy \texttt{python scripts/build\_pilot\_estimator.py} để gom đúng mẫu ngẫu nhiên BDD tương ứng với danh sách COCO. Điền thời gian review, gán tay và kiểm tra QA vào hai CSV timing, rồi chạy lại estimator để tính phút công.
 \end{enumerate}
 
 \end{document}

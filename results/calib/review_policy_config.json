@@ -5,11 +5,12 @@
     "dataset": "calib (4,000 BDD images, 80,923 boxes conf>=0.25)",
     "method": "platt_scaling",
     "formula": "p_cal = sigmoid(logit(p_raw) / T_star + b_star)",
-    "T_star": 0.7059,
-    "b_star": 0.9618,
-    "ece_raw": 0.1756,
-    "ece_temp_scaling_only": 0.1539,
-    "ece_platt_scaling": 0.0055
+    "T_star": 0.6649630499152672,
+    "b_star": 0.8718209463558644,
+    "ece_raw": 0.1616,
+    "ece_temp_scaling_only": 0.1377,
+    "ece_platt_scaling": 0.0029,
+    "source": "calibration_summary_platt.json"
   },
   "review_policy_5flags": {
     "high_conf_thr": 0.25,
@@ -45,30 +46,31 @@
         ],
         "weight_per_box": 0.4
       }
-    }
+    },
+    "weight_selection": "Heuristic coefficients selected before PILOT. Report box_count alongside the policy at equal review budgets."
   },
   "operating_points_from_calib": {
     "budget_30pct_review": {
       "workload_reduction_pct": 70.0,
-      "tau_risk_star_policy_c": 10.9778,
-      "calib_error_recall_pct": 47.4
+      "tau_risk_star_policy_c": 11.362238433672376,
+      "calib_error_recall_pct": 47.34681724409281
     },
     "budget_40pct_review_default": {
       "workload_reduction_pct": 60.0,
-      "tau_risk_star_policy_c": 9.4553,
-      "calib_error_recall_pct": 59.3
+      "tau_risk_star_policy_c": 9.772079140744413,
+      "calib_error_recall_pct": 59.35685573916927
     },
     "budget_50pct_review": {
       "workload_reduction_pct": 50.0,
-      "tau_risk_star_policy_c": 8.036,
-      "calib_error_recall_pct": 69.9
+      "tau_risk_star_policy_c": 8.299526969124493,
+      "calib_error_recall_pct": 69.93555796592867
     }
   },
   "production_audit": {
     "audit_sample_rate": 0.05,
-    "leakage_ci95_upper_ceiling_pct": 3.0,
+    "approved_ceiling_errors_per_100_gt": null,
     "safety_loop_tau_multiplier": 0.85,
-    "note": "leakage ceiling must be confirmed by mentor (Memo C1); 3.0 is a placeholder and is unrealistic vs EVAL-BDD auto_accept_error_rate ~46%"
+    "note": "Set the approved ceiling in errors per 100 GT when the mentor decides. A null value leaves the locked operating point active."
   },
   "policy_version": "final_expected_error_sum_5flags",
   "density_normalization_alpha": 0.0,
@@ -76,58 +78,79 @@
   "kitti_scope": "Supplementary cross-domain stress test only (not pass/fail). Strictly 5 shared classes {0:person, 1:rider, 2:car, 4:truck, 9:train} for BOTH scoring and evaluation. Production deployment on KITTI requires a separate domain-specific policy (re-calibrated Platt + KITTI h>=25px protocol + domain tau) or fine-tuning on KITTI.",
   "cutoffs_final_from_calib": {
     "0.3": {
-      "A_raw_conf": 10.5802,
-      "B_platt_only": 6.0807,
-      "C_platt_5flags": 10.9778
+      "A_raw_conf": 10.58015602827072,
+      "B_platt_only": 6.43758059230439,
+      "C_platt_5flags": 11.362238433672376
     },
     "0.4": {
-      "A_raw_conf": 9.1582,
-      "B_platt_only": 5.2558,
-      "C_platt_5flags": 9.4553
+      "A_raw_conf": 9.158151578903198,
+      "B_platt_only": 5.562918411378096,
+      "C_platt_5flags": 9.772079140744413
     },
     "0.5": {
-      "A_raw_conf": 7.9075,
-      "B_platt_only": 4.4573,
-      "C_platt_5flags": 8.036
+      "A_raw_conf": 7.907459318637848,
+      "B_platt_only": 4.724222282969831,
+      "C_platt_5flags": 8.299526969124493
     }
   },
   "default_operating_point_final": {
     "target_review_budget": 0.4,
-    "tau_risk_star_policy_c": 9.4553,
+    "tau_risk_star_policy_c": 9.772079140744413,
     "eval_bdd_exact_40pct": {
+      "total_imgs": 6500,
       "review_imgs": 2600,
       "auto_imgs": 3900,
-      "total_imgs": 6500,
       "workload_reduction_pct": 60.0,
-      "error_recall_pct": 58.38,
+      "error_recall_pct": 58.4,
+      "auto_accept_errors_per_100_gt": 46.93,
+      "auto_accept_error_rate_pct": 46.93,
       "final_dataset_leakage_pct": 20.16,
-      "auto_accept_error_rate_pct": 46.92,
-      "auto_accept_precision_pct": 76.97,
-      "auto_accept_recall_pct": 63.26,
+      "auto_accept_precision_pct": 76.96,
+      "auto_accept_recall_pct": 63.25,
       "leaked_breakdown": {
-        "wrong_cls": 1333,
-        "loc_err": 4647,
-        "fp_err": 6950,
-        "fn_err": 19113
+        "wrong_cls": 1331,
+        "loc_err": 4645,
+        "fp_err": 6946,
+        "fn_err": 19110
       }
     },
     "eval_kitti_5shared_exact_40pct": {
+      "total_imgs": 1500,
       "review_imgs": 600,
       "auto_imgs": 900,
-      "total_imgs": 1500,
       "workload_reduction_pct": 60.0,
-      "error_recall_pct": 63.89,
-      "final_dataset_leakage_pct": 34.34,
-      "auto_accept_error_rate_pct": 69.16,
-      "auto_accept_precision_pct": 57.02,
-      "auto_accept_recall_pct": 72.34,
+      "error_recall_pct": 63.98,
+      "auto_accept_errors_per_100_gt": 69.11,
+      "auto_accept_error_rate_pct": 69.11,
+      "final_dataset_leakage_pct": 34.26,
+      "auto_accept_precision_pct": 57.05,
+      "auto_accept_recall_pct": 72.35,
       "leaked_breakdown": {
         "wrong_cls": 176,
-        "loc_err": 477,
-        "fp_err": 2079,
-        "fn_err": 733
+        "loc_err": 475,
+        "fp_err": 2073,
+        "fn_err": 732
+      }
+    },
+    "eval_bdd_locked": {
+      "tau_risk_star_policy_c": 9.772079140744413,
+      "total_imgs": 6500,
+      "review_imgs": 2707,
+      "auto_imgs": 3793,
+      "workload_reduction_pct": 58.35,
+      "error_recall_pct": 60.12,
+      "auto_accept_errors_per_100_gt": 46.91,
+      "auto_accept_error_rate_pct": 46.91,
+      "final_dataset_leakage_pct": 19.32,
+      "auto_accept_precision_pct": 77.06,
+      "auto_accept_recall_pct": 63.26,
+      "leaked_breakdown": {
+        "wrong_cls": 1274,
+        "loc_err": 4396,
+        "fp_err": 6654,
+        "fn_err": 18378
       }
     }
   },
-  "matching_protocol": "1-to-1 greedy matching sorted by conf descending"
+  "matching_protocol": "greedy_one_to_one_v1"
 }

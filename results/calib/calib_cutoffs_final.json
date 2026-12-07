@@ -1,17 +1,17 @@
 {
   "0.3": {
-    "A_raw_conf": 10.5802,
-    "B_platt_only": 6.0805,
-    "C_platt_5flags": 10.9777
+    "A_raw_conf": 10.58015602827072,
+    "B_platt_only": 6.43758059230439,
+    "C_platt_5flags": 11.362238433672376
   },
   "0.4": {
-    "A_raw_conf": 9.1582,
-    "B_platt_only": 5.2556,
-    "C_platt_5flags": 9.4552
+    "A_raw_conf": 9.158151578903198,
+    "B_platt_only": 5.562918411378096,
+    "C_platt_5flags": 9.772079140744413
   },
   "0.5": {
-    "A_raw_conf": 7.9075,
-    "B_platt_only": 4.4571,
-    "C_platt_5flags": 8.0359
+    "A_raw_conf": 7.907459318637848,
+    "B_platt_only": 4.724222282969831,
+    "C_platt_5flags": 8.299526969124493
   }
 }

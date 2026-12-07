@@ -46,10 +46,10 @@ Bảng màu chuẩn đã được cấu hình sẵn trong [cvat_classes.json](..
 
 | Thẻ cờ (`flag`) | Dấu hiệu kích hoạt từ hệ thống | Thao tác bắt buộc của Reviewer trên CVAT |
 |---|---|---|
-| **`low_confidence`** | Có box có `p_cal < τ*` hoặc ảnh trống không có box. | Kiểm tra các box có conf thấp → **xóa ngay** nếu là nền/biển quảng cáo (FP), hoặc **đổi lại class đúng** (thường là `car`/`truck`/`bus`). Nếu ảnh trống, quét 1 lượt xem model có bỏ sót vật thể không. |
-| **`abnormal_size`** | Có box diện tích `< 400 px²` (`< 20 × 20 px`). | Zoom vào các box siêu nhỏ → **xóa** nếu là nhiễu/đốm sáng tòa nhà; **giữ & siết khít** nếu là `traffic light` / `traffic sign` / xe ở xa nhìn rõ. |
-| **`spatial_overlap`** | Có 2 box cùng class chồng lấn `IoU > 0.70`. | Kiểm tra cặp box đè lên nhau → **xóa box lệch/thừa**, chỉ giữ lại **1 box khít nhất**. |
-| **`false_negative_risk`** | Có `>= 3` ứng viên yếu trong vùng `[0.10, 0.25)`. | Quét nhanh các khu vực đông xe, vỉa hè khuất bóng hoặc cuối đường → **vẽ bổ sung** các `person`, `car`, `traffic sign` bị model bỏ sót. |
+| **`low_confidence`** | Có box có `p_cal < 0,55` hoặc ảnh không có box với confidence ≥ 0,25. | Kiểm tra các box có conf thấp → **xóa ngay** nếu là nền/biển quảng cáo (FP), hoặc **đổi lại class đúng** (thường là `car`/`truck`/`bus`). Nếu ảnh trống, quét 1 lượt xem model có bỏ sót vật thể không. |
+| **`abnormal_size`** | Có box diện tích `< 225 px²` (`< 15 × 15 px`). | Zoom vào các box siêu nhỏ → **xóa** nếu là nhiễu/đốm sáng tòa nhà; **giữ & siết khít** nếu là `traffic light` / `traffic sign` / xe ở xa nhìn rõ. |
+| **`spatial_overlap`** | Có hai box cùng lớp với IoU > 0,55 hoặc khác lớp với IoU > 0,70. | Kiểm tra cặp box đè lên nhau → **xóa box lệch/thừa**, chỉ giữ lại **1 box khít nhất**. |
+| **`false_negative_risk`** | Có `>= 8` ứng viên yếu trong vùng `[0.10, 0.25)`. | Quét nhanh các khu vực đông xe, vỉa hè khuất bóng hoặc cuối đường → **vẽ bổ sung** các `person`, `car`, `traffic sign` bị model bỏ sót. |
 | **`rare_class`** | Xuất hiện `bike`, `motor`, `rider`, `bus`, `train`. | Rà soát kỹ đúng ranh giới class (`rider` tách khỏi `bike`/`motor`, `bus` không nhầm `truck`/`car`). |
 
 **Thứ tự thao tác chuẩn cho 1 ảnh trên CVAT (mục tiêu `15–45 giây/ảnh`):**
@@ -72,7 +72,7 @@ Tập `EVAL` và `PILOT` chứa `1,500` ảnh KITTI (`1224 × 370`, không dùng
 ## 5. Quy trình Pilot, Log Thời gian & 5% Spot-check QA Audit
 
 ### A. Log thời gian Pilot (phục vụ Estimator Spreadsheet)
-- Chọn mẫu Pilot (ví dụ `100–200` ảnh đứng đầu hàng đợi `review_queue_pilot.json` + một nhóm ảnh ngẫu nhiên).
+- Dùng mẫu ngẫu nhiên tối đa 100 ảnh BDD do PILOT xuất trong `cvat_pilot_timing_log.csv`. COCO và thư mục ảnh CVAT dùng cùng danh sách này. Điền thời gian QA vào `cvat_pilot_spot_timing_log.csv` cho các ảnh auto-accept được chọn.
 - Ghi nhận cho mỗi ảnh: `image_name`, `domain (bdd/kitti)`, `flags`, `số box ban đầu`, `số thao tác sửa (thêm/xóa/sửa)`, và **`thời gian thực tế (giây)`**.
 - Từ tốc độ trung bình (`giây/ảnh`), dùng **Estimator Spreadsheet** dự báo tổng **phút công**, **số nhân sự cần thiết**, và kiểm chứng sai số dự báo bằng **MAPE**.
 
@@ -83,5 +83,5 @@ Tập `EVAL` và `PILOT` chứa `1,500` ảnh KITTI (`1224 × 370`, không dùng
 3. **`fp_err` (Nhận nhầm nền):** Box vẽ vào vùng không có vật thể mục tiêu (`IoU < 0.10`).
 4. **`fn_err` (Bỏ sót vật thể):** Vật thể rõ ràng thỏa quy tắc Mục 2 nhưng không có box nào.
 
-- **Điều kiện đạt chuẩn Production:** Cận trên khoảng tin cậy 95% (Wald) của tỷ lệ lỗi lọt **`CI95% Upper <= 3.0%`**.
-- **Safety Feedback Loop:** Nếu `CI95% Upper > 3.0%`, hệ thống tự động **tăng ngưỡng `τ*` thêm `+0.05`** (siết chặt tiêu chuẩn Auto-Accept) và cập nhật lại hàng đợi review.
+- Tính mật độ bằng tổng số lỗi trong mẫu chia cho tổng GT, nhân 100. Khoảng tin cậy 95% tính theo cụm ảnh, có hiệu chỉnh lấy mẫu hữu hạn. Ảnh có FP vẫn đóng góp vào tử số.
+- Khi mentor đã duyệt trần C1, điền giá trị vào trường `production_audit.approved_ceiling_errors_per_100_gt`. Nếu cận trên vượt trần, mô phỏng PILOT nhân ngưỡng với 0,85, chuyển thêm ảnh sang review rồi lấy mẫu lại. Khi trần còn `null`, sử dụng ngưỡng đã khóa. Báo cáo giữ riêng kết quả của ngưỡng ban đầu và quyết định sau spot-check.

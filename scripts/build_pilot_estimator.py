@@ -1,168 +1,213 @@
-"""
-M29 — Pilot CVAT Packager & Estimator Builder
----------------------------------------------
-Chạy sau khi tải pilot_results.zip từ Kaggle (5_pilot.ipynb) và giải nén vào results/pilot/:
-  1. Tự động gom đúng 100 ảnh đầu hàng đợi từ dataset/pilot/ sang results/pilot/cvat_upload_100_images/
-     để kéo-thả lên CVAT cùng file cvat_pilot_sample_100_coco.json.
-  2. Đọc bảng log thời gian review người thật (results/pilot/cvat_pilot_timing_log.csv) sau khi bạn
-     bấm giờ trên CVAT (10-100 ảnh) để tính toàn bộ chỉ số Estimator Spreadsheet:
-       - T_total (phút công)
-       - Time Saving (%)
-       - N_reviewers (số nhân sự tối thiểu theo ca & deadline)
-       - MAPE (%) kiểm chứng sai số dự báo theo các lô (batch)
-"""
+"""Package the PILOT timing sample for CVAT and estimate review and spot-check labor."""
 import argparse
 import csv
 import json
 import math
+import random
 import shutil
 from pathlib import Path
-import numpy as np
+from statistics import mean
 
 
-def package_cvat_images(pilot_dir: Path, queue_path: Path, out_img_dir: Path, top_k: int = 100, domain: str = "bdd100k") -> int:
+def package_cvat_images(pilot_dir: Path, queue_path: Path, out_img_dir: Path, top_k: int = 100,
+                        domain: str = "bdd100k") -> int:
     queue = json.loads(queue_path.read_text(encoding="utf-8"))
-    if domain != "all":
-        queue = [item for item in queue if item.get("domain") == domain]
-    out_img_dir.mkdir(parents=True, exist_ok=True)
-    copied = 0
-    for item in queue[:top_k]:
-        src = pilot_dir / item["rel_path"]
-        if src.exists():
-            shutil.copy2(src, out_img_dir / src.name)
-            copied += 1
-    return copied
-
-
-def build_estimator(
-    report_path: Path,
-    timing_csv: Path,
-    out_csv: Path,
-    domain: str = "bdd100k",
-    n_prod: int = 8000,
-    shift_hours: float = 6.0,
-    deadline_days: float = 3.0,
-    default_manual_sec: float = 90.0,
-) -> dict:
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    domains = report.get("domains", {})
-    if domain in domains:
-        q_size = domains[domain].get("review_imgs", 0)
-        total_pilot = max(1, domains[domain].get("total_imgs", 0))
-        spot_info = domains[domain].get("spot_check_5pct", {})
+    pool = {row['rel_path']: row for row in queue if domain == 'all' or row['domain'] == domain}
+    manifest = queue_path.with_name('cvat_pilot_timing_log.csv')
+    if manifest.exists():
+        with manifest.open(encoding='utf-8-sig', newline='') as f:
+            paths = [row['rel_path'] for row in csv.DictReader(f)
+                     if domain == 'all' or row.get('domain') == domain]
+        if any(p not in pool for p in paths) or len(paths) != len(set(paths)):
+            raise ValueError('The timing manifest contains duplicate images or paths outside the review queue.')
+        paths = paths[:top_k]
     else:
-        audit = report.get("production_5pct_audit", {})
-        comb = audit.get("combined_all_domains_ref", audit)
-        q_size = comb.get("review_queue_size", 0)
-        a_size = comb.get("auto_accept_size", 0)
-        total_pilot = max(1, q_size + a_size)
-        spot_info = comb
-    review_rate = q_size / total_pilot
+        paths = random.Random(42).sample(sorted(pool), min(len(pool), top_k))
+    if not paths:
+        raise ValueError(f'No review images in the timing sample for domain {domain}.')
+    images = [pilot_dir / p for p in paths]
+    names = {p.name for p in images}
+    if len(names) != len(paths):
+        raise ValueError('Duplicate file names in the CVAT sample.')
+    coco_path = queue_path.with_name('cvat_pilot_sample_100_coco.json')
+    if coco_path.exists():
+        coco = json.loads(coco_path.read_text(encoding='utf-8'))
+        if names != {image['file_name'] for image in coco['images']}:
+            raise ValueError('The sample and the COCO image list differ. Export the matching PILOT sample first.')
+    missing = [p for p in images if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f'Missing {len(missing)}/{len(images)} source images. First missing file: {missing[0]}')
+    if out_img_dir.exists() and any(p.name not in names for p in out_img_dir.iterdir()):
+        raise ValueError(f'{out_img_dir} contains files from another sample. Select an empty --image-output.')
+    out_img_dir.mkdir(parents=True, exist_ok=True)
+    for src in images:
+        shutil.copy2(src, out_img_dir / src.name)
+    return len(images)
 
-    review_secs, manual_secs = [], []
-    if timing_csv.exists():
-        with open(timing_csv, "r", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                rs = row.get("review_sec", "").strip()
-                ms = row.get("manual_sec", "").strip()
-                if rs:
-                    review_secs.append(float(rs))
-                if ms:
-                    manual_secs.append(float(ms))
 
-    if not review_secs:
-        return {
-            "status": "WAITING_FOR_CVAT_TIMING",
-            "domain_scope": domain,
-            "review_rate_pct": round(review_rate * 100.0, 2),
-            "spot_check_5pct": spot_info,
-            "message": f"Chưa có cột review_sec trong {timing_csv}. Hãy bấm giờ 20-100 ảnh trên CVAT rồi điền vào cột review_sec và chạy lại script.",
-        }
+def read_timings(path: Path, domain: str, columns: tuple) -> dict:
+    durations = {column: [] for column in columns}
+    if path.exists():
+        with path.open(encoding='utf-8-sig', newline='') as f:
+            for row_number, row in enumerate(csv.DictReader(f), 2):
+                if domain != 'all' and (row.get('domain') or 'bdd100k') != domain:
+                    continue
+                for column in columns:
+                    value = (row.get(column) or '').strip()
+                    if value:
+                        seconds = float(value)
+                        if seconds <= 0 or not math.isfinite(seconds):
+                            raise ValueError(f'{path}:{row_number}: {column} must be positive and finite.')
+                        durations[column].append(seconds)
+    return durations
 
-    mean_review = float(np.mean(review_secs))
-    mean_manual = float(np.mean(manual_secs)) if manual_secs else default_manual_sec
 
-    t_total_min = (review_rate * n_prod * mean_review) / 60.0
-    t_manual_min = (n_prod * mean_manual) / 60.0
-    time_saving_pct = (1.0 - (review_rate * mean_review) / max(1e-6, mean_manual)) * 100.0
-    n_reviewers = math.ceil(t_total_min / (shift_hours * 60.0 * deadline_days))
+def holdout_mape(review_secs: list) -> float | None:
+    if len(review_secs) < 20:
+        return None
+    half = len(review_secs) // 2
+    prediction = mean(review_secs[:half])
+    batches = [review_secs[i:i + 5] for i in range(half, len(review_secs), 5)]
+    errors = [abs(sum(batch) - prediction * len(batch)) / sum(batch) for batch in batches if len(batch) >= 3]
+    return round(100 * mean(errors), 2)
 
-    # Tính MAPE theo từng lô 5 ảnh trên nửa sau (nếu có >= 20 ảnh đã bấm giờ)
-    mape_pct = None
-    if len(review_secs) >= 20:
-        half = len(review_secs) // 2
-        pred_sec = float(np.mean(review_secs[:half]))
-        batches = [review_secs[i : i + 5] for i in range(half, len(review_secs), 5) if len(review_secs[i : i + 5]) >= 3]
-        if batches:
-            apes = [abs(sum(b) - pred_sec * len(b)) / max(1e-6, sum(b)) * 100.0 for b in batches]
-            mape_pct = round(float(np.mean(apes)), 2)
 
-    summary = {
-        "status": "OK",
-        "domain_scope": domain,
-        "n_timed_review_imgs": len(review_secs),
-        "n_timed_manual_imgs": len(manual_secs),
-        "review_rate_pct": round(review_rate * 100.0, 2),
-        "mean_review_sec_per_img": round(mean_review, 2),
-        "mean_manual_sec_per_img": round(mean_manual, 2),
-        "n_prod_imgs": n_prod,
-        "t_manual_total_min": round(t_manual_min, 1),
-        "t_policy_total_min": round(t_total_min, 1),
-        "time_saving_pct": round(time_saving_pct, 2),
-        "shift_hours_per_day": shift_hours,
-        "deadline_days": deadline_days,
-        "n_reviewers_required": n_reviewers,
-        "mape_pct": mape_pct,
-        "spot_check_5pct_p_hat_pct": spot_info.get("p_hat_pct"),
-        "spot_check_5pct_ci95_upper_pct": spot_info.get("ci95_upper_pct"),
-    }
-
-    with open(out_csv, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["Metric", "Value", "Description"])
-        for k, v in summary.items():
-            w.writerow([k, v, ""])
-
+def write_summary(out_csv, summary):
+    with out_csv.open('w', newline='', encoding='utf-8') as f:
+        writer = csv.writer(f)
+        writer.writerow(['Metric', 'Value', 'Description'])
+        writer.writerows((key, value, '') for key, value in summary.items())
     return summary
 
 
+def build_estimator(report_path: Path, timing_csv: Path, out_csv: Path, domain: str = 'bdd100k',
+                    n_prod: int | None = None, shift_hours: float = 6.0, deadline_days: float = 3.0,
+                    default_manual_sec: float | None = None, default_spot_sec: float | None = None,
+                    spot_timing_csv: Path | None = None) -> dict:
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    domains = report.get('domains', {})
+    if domain in domains:
+        q_size = domains[domain]['review_imgs']
+        total_pilot = domains[domain]['total_imgs']
+        spot_info = domains[domain].get('spot_check_5pct', {})
+    elif domain == 'all' or not domains:
+        audit = report.get('production_5pct_audit', {})
+        if domain == 'bdd100k':
+            audit = audit.get('primary_in_domain_bdd100k', audit)
+        spot_info = audit.get('combined_all_domains_ref', audit) if domain == 'all' else audit
+        q_size = spot_info.get('review_queue_size', 0)
+        total_pilot = q_size + spot_info.get('auto_accept_size', 0)
+    else:
+        raise ValueError(f'Domain absent from report: {domain}')
+    if total_pilot <= 0 or not 0 <= q_size <= total_pilot:
+        raise ValueError(f'Invalid sample size in PILOT report for {domain}.')
+    for label, value in [('n_prod', n_prod), ('shift_hours', shift_hours), ('deadline_days', deadline_days),
+                         ('default_manual_sec', default_manual_sec), ('default_spot_sec', default_spot_sec)]:
+        if value is not None and (value <= 0 or not math.isfinite(value)):
+            raise ValueError(f'{label} must be positive and finite.')
+    production_size = total_pilot if n_prod is None else n_prod
+    rate = q_size / total_pilot
+    spot_path = spot_timing_csv or timing_csv.with_name('cvat_pilot_spot_timing_log.csv')
+    by_column = read_timings(timing_csv, domain, ('review_sec', 'manual_sec'))
+    review_secs, manual_secs = by_column['review_sec'], by_column['manual_sec']
+    spot_secs = read_timings(spot_path, domain, ('spot_sec',))['spot_sec']
+    summary = {'domain_scope': domain, 'review_rate_pct': round(rate * 100, 2),
+               'n_prod_imgs': production_size, 'n_prod_source': 'pilot_domain_size' if n_prod is None else 'user_input'}
+    if not review_secs and q_size:
+        return write_summary(out_csv, {**summary, 'status': 'WAITING_FOR_CVAT_TIMING', 'spot_check_5pct': spot_info,
+                                      'message': f'No measured review_sec for {domain} in {timing_csv}.'})
+    mean_review = mean(review_secs) if review_secs else 0.0
+    mean_manual = mean(manual_secs) if manual_secs else default_manual_sec
+    mean_spot = mean(spot_secs) if spot_secs else default_spot_sec
+    manual_source = 'measured' if manual_secs else ('user_assumption' if mean_manual else 'missing')
+    spot_source = 'measured' if spot_secs else ('user_assumption' if default_spot_sec else 'assumed_equal_to_review')
+    if mean_spot is None and not review_secs and rate < 1:
+        return write_summary(out_csv, {**summary, 'status': 'WAITING_FOR_SPOT_TIMING',
+                                      'message': f'No measured spot_sec or explicit spot time for {domain}.'})
+    if mean_spot is None:
+        mean_spot = mean_review
+    if domain == 'all' and domains:
+        # Each domain contributes in proportion to its production volume in this projection.
+        review_seconds = spot_seconds = manual_seconds = 0.0
+        manual_available = True
+        for name, group in domains.items():
+            times = read_timings(timing_csv, name, ('review_sec', 'manual_sec'))
+            local_spot = read_timings(spot_path, name, ('spot_sec',))['spot_sec']
+            if not times['review_sec'] and group['review_imgs']:
+                return write_summary(out_csv, {**summary, 'status': 'WAITING_FOR_CVAT_TIMING',
+                                               'message': f'No measured review_sec for {name}.'})
+            local_review = mean(times['review_sec']) if times['review_sec'] else None
+            local_manual = mean(times['manual_sec']) if times['manual_sec'] else default_manual_sec
+            local_spot_time = mean(local_spot) if local_spot else (default_spot_sec or local_review)
+            if group['auto_imgs'] and local_spot_time is None:
+                return write_summary(out_csv, {**summary, 'status': 'WAITING_FOR_SPOT_TIMING',
+                                               'message': f'No spot-check timing or assumption for {name}.'})
+            review_seconds += group['review_imgs'] * (local_review or 0)
+            spot_seconds += group['auto_imgs'] * (local_spot_time or 0)
+            manual_available &= local_manual is not None
+            manual_seconds += group['total_imgs'] * (local_manual or 0)
+        mean_review = review_seconds / q_size if q_size else 0
+        mean_spot = spot_seconds / (total_pilot - q_size) if total_pilot > q_size else 0
+        mean_manual = manual_seconds / total_pilot if manual_available else None
+        manual_source = 'per_domain_measured_or_explicit_assumption' if manual_available else 'missing'
+        spot_source = 'per_domain_measured_or_assumed'
+    # Estimated production volumes can be fractional because PILOT rates are projected.
+    review_minutes = production_size * rate * mean_review / 60
+    spot_rate = report.get('audit_sample_rate', 0.05)
+    if not 0 < spot_rate <= 1:
+        raise ValueError('PILOT audit_sample_rate must be in (0, 1].')
+    spot_minutes = production_size * (1 - rate) * spot_rate * mean_spot / 60
+    total_minutes = review_minutes + spot_minutes
+    manual_minutes = None if mean_manual is None else production_size * mean_manual / 60
+    summary.update({
+        'status': 'OK' if mean_manual is not None else 'WAITING_FOR_MANUAL_BASELINE',
+        'n_timed_review_imgs': len(review_secs), 'n_timed_manual_imgs': len(manual_secs),
+        'n_timed_spot_imgs': len(spot_secs), 'mean_review_sec_per_img': round(mean_review, 2),
+        'mean_manual_sec_per_img': None if mean_manual is None else round(mean_manual, 2),
+        'manual_time_source': manual_source,
+        'mean_spot_sec_per_img': round(mean_spot, 2), 'spot_check_rate': spot_rate,
+        'spot_time_source': spot_source,
+        't_manual_total_min': None if manual_minutes is None else round(manual_minutes, 1),
+        't_review_min': round(review_minutes, 1), 't_spot_check_min': round(spot_minutes, 1),
+        't_policy_total_min': round(total_minutes, 1),
+        'time_saving_pct': None if manual_minutes is None else round(100 * (1 - total_minutes / manual_minutes), 2),
+        'shift_hours_per_day': shift_hours, 'deadline_days': deadline_days,
+        'n_reviewers_required': math.ceil(total_minutes / (shift_hours * 60 * deadline_days)),
+        'mape_pct': holdout_mape(review_secs) if domain != 'all' else None,
+        'mape_validation_method': 'sequential_holdout_first_half_fit_second_half_batches',
+        'spot_check_5pct_p_hat_pct': spot_info.get('errors_per_100_gt', spot_info.get('p_hat_pct')),
+        'spot_check_5pct_ci95_upper_pct': spot_info.get('ci95_upper_errors_per_100_gt', spot_info.get('ci95_upper_pct')),
+    })
+    return write_summary(out_csv, summary)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Package Top-100 Pilot images for CVAT & build Estimator CSV")
-    ap.add_argument("--pilot-dir", type=Path, default=Path("dataset/pilot"))
-    ap.add_argument("--results-dir", type=Path, default=Path("results/pilot"))
-    ap.add_argument("--domain", type=str, default="bdd100k", choices=["bdd100k", "kitti", "all"])
-    ap.add_argument("--n-prod", type=int, default=8000)
-    ap.add_argument("--shift-hours", type=float, default=6.0)
-    ap.add_argument("--deadline-days", type=float, default=3.0)
-    ap.add_argument("--default-manual-sec", type=float, default=90.0)
+    ap = argparse.ArgumentParser(description='Package the PILOT CVAT sample and estimate labor from human timings.')
+    ap.add_argument('--pilot-dir', type=Path, default=Path('dataset/pilot'))
+    ap.add_argument('--results-dir', type=Path, default=Path('results/pilot'))
+    ap.add_argument('--domain', default='bdd100k', choices=['bdd100k', 'kitti', 'all'])
+    ap.add_argument('--n-prod', type=int, help='Production image count. Defaults to selected PILOT domain size.')
+    ap.add_argument('--shift-hours', type=float, default=6.0)
+    ap.add_argument('--deadline-days', type=float, default=3.0)
+    ap.add_argument('--default-manual-sec', type=float, help='Explicit assumption if no manual times are available.')
+    ap.add_argument('--default-spot-sec', type=float, help='Assumed spot-check time. Defaults to measured review time.')
+    ap.add_argument('--image-output', type=Path, help='Destination directory for CVAT sample images.')
     args = ap.parse_args()
-
-    queue_path = args.results_dir / "review_queue_pilot.json"
-    report_path = args.results_dir / "pilot_final_report.json"
-    timing_csv = args.results_dir / "cvat_pilot_timing_log.csv"
-    out_img_dir = args.results_dir / "cvat_upload_100_images"
-    out_est_csv = args.results_dir / "pilot_estimator_summary.csv"
-
-    if not queue_path.exists() or not report_path.exists():
-        print(f"[INFO] Chưa tìm thấy {queue_path} hoặc {report_path}.")
-        print("       Hãy chạy kaggle/5_pilot.ipynb trên Kaggle rồi giải nén pilot_results.zip vào results/pilot/.")
-        return
-
-    copied = package_cvat_images(args.pilot_dir, queue_path, out_img_dir, top_k=100, domain=args.domain)
-    print(f"[OK] Đã gom {copied} ảnh ưu tiên review -> {out_img_dir}")
-
-    summary = build_estimator(
-        report_path=report_path,
-        timing_csv=timing_csv,
-        out_csv=out_est_csv,
-        domain=args.domain,
-        n_prod=args.n_prod,
-        shift_hours=args.shift_hours,
-        deadline_days=args.deadline_days,
-        default_manual_sec=args.default_manual_sec,
-    )
+    report_path = args.results_dir / 'pilot_final_report.json'
+    if not report_path.is_file():
+        ap.error(f'Missing {report_path}. Export the PILOT results first.')
+    image_dir = args.image_output or args.results_dir / 'cvat_upload_100_images'
+    try:
+        copied = package_cvat_images(args.pilot_dir, args.results_dir / 'review_queue_pilot.json', image_dir,
+                                     domain=args.domain)
+        print(f'[OK] Packaged {copied} sample images in {image_dir}')
+    except (FileNotFoundError, ValueError) as exc:
+        print(f'[WARNING] No CVAT image package generated: {exc}')
+    summary = build_estimator(report_path, args.results_dir / 'cvat_pilot_timing_log.csv',
+                              args.results_dir / 'pilot_estimator_summary.csv', args.domain, args.n_prod,
+                              args.shift_hours, args.deadline_days, args.default_manual_sec, args.default_spot_sec)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

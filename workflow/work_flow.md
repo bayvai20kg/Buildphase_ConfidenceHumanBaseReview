@@ -23,7 +23,7 @@
 
 ### Step 2: Pre-label Model & Calibration (`CALIB 4k`)
 * **Pre-label Model:** `YOLOv11l` finetune 3 chặng (`640px` AL $\to$ `1280px` Stage 2 $\to$ `1280px` Stage 3 Box Refine: `mAP50-95 = 0.2981` TTA, đối chứng `YOLOv12l`), suy luận ở lưới `conf = 0.10`.
-* **Calibration:** Nâng cấp từ Temperature Scaling (`ECE = 0.1539`) lên **Platt Scaling 2 tham số (`T*=0.7059, b*=+0.9618`)**, giảm ECE từ `0.1756 -> 0.0055` (`-96.9%` trên `CALIB`) và kiểm chứng độc lập trên `EVAL-BDD`: `0.1761 -> 0.0046` (`-97.4%`, **Đạt O3**).
+* Platt được fit trên CALIB với nhãn TP ghép 1–1 (T = 0,6650, b = 0,8718). ECE trên CALIB giảm từ 0,1616 xuống 0,0029, trên EVAL-BDD từ 0,1613 xuống 0,0037.
 
 ### Step 3: Chấm điểm Rủi ro 5 Cờ (`Expected-Error SUM 5-Flag Policy`)
 Tổng số lỗi kỳ vọng trên mỗi ảnh (tỷ lệ thuận với mật độ vật thể trong ảnh):
@@ -38,9 +38,9 @@ $$S_C(x) = \sum_{i \in H}(1 - p_{\text{cal},i}) + 0.35\,n_{\text{low}} + 0.30\,n
   * `Error Recall`: tỷ lệ lỗi bắt được trong nhánh Review.
   * **`Final Dataset Leakage`** $= \frac{\sum_{x \in \mathcal{A}} E_x}{\sum_{x \in \mathcal{A} \cup \mathcal{R}} |G_x|} \times 100\%$: tỷ lệ lỗi còn sót lại trong toàn bộ Bộ nhãn cuối (4 loại lỗi: `wrong_cls, loc_err, fp_err, fn_err`).
   * `Auto-Accept Error Rate`, `AutoPrec`, `AutoRec`: chất lượng riêng nhóm tự chấp nhận.
-* **Chốt cứng `Policy final`** (`SUM` 5-Flag, `τ_C* = 9.4553` @ Budget 40% trên BDD) và không chỉnh sửa nữa.
+* **Chốt cứng `Policy final`** (`SUM` 5-Flag, `τ_C* = 9.7721` @ Budget 40% trên BDD) và không chỉnh sửa nữa.
 
 ### Step 5: Đo Báo cáo cuối & Pilot người thật CVAT (`PILOT 8k`)
-* Chạy [kaggle/5_pilot.ipynb](../kaggle/5_pilot.ipynb) với **duy nhất 1 `Policy final`** đã chốt để xuất báo cáo cuối (`BDD` 10 class & `KITTI` 5 class chung), đo mẫu **Spot-check 5% (Wald CI 95%)** và xuất `cvat_pilot_sample_100_coco.json` + `cvat_pilot_timing_log.csv`.
+* Chạy [kaggle/5_pilot.ipynb](../kaggle/5_pilot.ipynb) với **duy nhất 1 `Policy final`** đã chốt để xuất báo cáo cuối (`BDD` 10 class & `KITTI` 5 class chung), đo mẫu **Spot-check 5% (CI 95% theo cụm ảnh)** và xuất `cvat_pilot_sample_100_coco.json` + `cvat_pilot_timing_log.csv`.
 * Người thật bấm giờ review mẫu `10–100` ảnh trên CVAT theo [review_guideline.md](review_guideline.md), rồi chạy [scripts/build_pilot_estimator.py](../scripts/build_pilot_estimator.py) để tính **Estimator (`phút công`, `% Time Saving`, `số người`, `MAPE`)**.
 * *(Mở rộng Production sau triển khai: lấy mẫu Spot-check 5% định kỳ; nếu `CI 95% Upper` vượt trần cho phép thì tự động siết ngưỡng `τ*`.)*
