@@ -1,216 +1,78 @@
-M29 (Step 2 - CALIB): Temperature Scaling vs Platt Scaling & Khóa Ngưỡng Policy trên CALIB (4,000 ảnh BDD)
+# Memo đề xuất mục tiêu số (WBS 1.1.3) — bản 3
 
-Mục tiêu: Chạy bước hiệu chỉnh độ tin cậy (Calibration) trên 4,000 ảnh calib/ để tái tạo đầy đủ:
+Gửi: Mentor (Sponsor) · Từ: Chi (điều phối) · Ngày: 07/12/2026 · Cần mentor chốt: O1, O2, O4, C1 và nghĩa của con số 3%
 
-Đối chứng Temperature Scaling (T* = 0.6647) và Platt Scaling 2 tham số (T* = 0.7059, b* = +0.9618, ECE: 0.1756 -> 0.0055).
-Tính bộ ngưỡng phân vị cắt cutoffs_final_from_calib (30% / 40% / 50%) cho 3 chính sách A / B / C (khóa TAU_BDD_STAR = 9.4553 @ Budget 40%).
-Xuất calibration_summary_platt.json, reliability_diagram_platt.png, calib_cutoffs_final.json và calib_cache.json.
-!pip install -q ultralytics scipy matplotlib
-# Cell 1: Cấu hình đường dẫn (tự tìm weight Stage 3 & thư mục calib/)
-import os, json, shutil
-from pathlib import Path
-import numpy as np
-import matplotlib.pyplot as plt
-from scipy.optimize import minimize, minimize_scalar
-import torch
-from ultralytics import YOLO
+Nguồn số liệu: commit `1366018` (07/12, "unify calibration matching and locked-threshold evaluation"). Mọi số dưới đây đã được tính lại độc lập từ cache trong repo và khớp đến 2 chữ số thập phân. Cách ghép dự đoán với GT: 1–1 tham lam theo confidence giảm dần. Lỗi gồm 4 loại: sai lớp, lệch box (IoU 0,10–0,50), box thừa (FP), vật thể sót (FN).
 
-torch.backends.cudnn.enabled = False
+Lưu ý về RULE-04: bản 2 của memo đề xuất O1, O2 dựa trên CALIB, trước khi chạy EVAL. Bản này giữ nguyên các mức đề xuất đó. Kết quả PILOT được báo bên cạnh, không dùng để chỉnh mục tiêu.
 
-def find_weights():
-    for local_p in [
-        '/kaggle/working/yolo11l_1280_refined_best.pt',
-        'models/yolo11l_stage3_box_refine/weights/best.pt',
-        '/kaggle/working/yolo11l_1280_best.pt',
-    ]:
-        if os.path.exists(local_p):
-            return local_p
-    if os.path.exists('/kaggle/input'):
-        for pat in ('*refined*best*.pt', '*stage3*best*.pt', '*chosen*/*best*.pt', '*1280*best*.pt', '*11l*best*.pt', '*best*.pt'):
-            hits = [p for p in Path('/kaggle/input').rglob(pat) if '12l' not in str(p).lower()]
-            if hits:
-                return str(hits[0])
-    raise FileNotFoundError('Không tìm thấy best.pt! Hãy gán thẳng WEIGHTS_PATH.')
+## 1. Thiết lập đã khóa (từ CALIB, 4.000 ảnh BDD)
 
-def find_calib_dir() -> Path:
-    if not os.path.exists('/kaggle/input'):
-        return Path('dataset/calib')
-    for p in Path('/kaggle/input').rglob('annotations_bdd10.json'):
-        if p.parent.name == 'calib':
-            return p.parent
-    raise FileNotFoundError('Không tìm thấy calib/annotations_bdd10.json trong /kaggle/input')
+| Tham số | Giá trị | Nguồn |
+| --- | --- | --- |
+| Model | YOLOv11l Stage 3, 1280 px | `README.md` |
+| Platt scaling | T\* = 0,6650 · b\* = 0,8718 | `results/calib/calibration_summary_platt.json` |
+| Điểm rủi ro C | Σ(1 − p_cal) + 0,35·n_low + 0,30·n_tiny + 0,50·n_overlap + 0,40·n_rare | `results/calib/review_policy_config.json` |
+| Ngưỡng τ\* (review 40% ảnh CALIB) | **9,7721** | `results/calib/calib_cutoffs_final.json` |
+| Đơn vị review | Ảnh | |
 
-WEIGHTS_PATH = find_weights()
-CALIB_DIR    = find_calib_dir()
-OUT_DIR      = Path('/kaggle/working/calib_results') if os.path.exists('/kaggle/working') else Path('./calib_results')
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+## 2. Kết quả tại τ\* đã khóa
 
-print('WEIGHTS_PATH:', WEIGHTS_PATH)
-print('CALIB_DIR   :', CALIB_DIR)
-print('OUT_DIR     :', OUT_DIR)
-# Cell 2: Chạy Inference 1 lần trên tập CALIB (4,000 ảnh BDD, imgsz=1280)
-def compute_box_iou(b1, b2) -> float:
-    x1, y1 = max(b1[0], b2[0]), max(b1[1], b2[1])
-    x2, y2 = min(b1[2], b2[2]), min(b1[3], b2[3])
-    inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
-    a1 = max(0.0, b1[2] - b1[0]) * max(0.0, b1[3] - b1[1])
-    a2 = max(0.0, b2[2] - b2[0]) * max(0.0, b2[3] - b2[1])
-    return float(inter / (a1 + a2 - inter + 1e-6))
+PILOT-BDD là số chính thức. EVAL đã được dùng để chọn công thức SUM (so với biến thể chia theo mật độ), nên chỉ dùng để đối chiếu.
 
-cache_file = OUT_DIR / 'calib_cache.json'
-if cache_file.exists():
-    calib_cache = json.loads(cache_file.read_text(encoding='utf-8'))
-    print(f'Loaded existing calib_cache.json ({len(calib_cache)} images)')
-else:
-    model = YOLO(WEIGHTS_PATH)
-    items = json.loads((CALIB_DIR / 'annotations_bdd10.json').read_text(encoding='utf-8'))
-    calib_cache = []
-    BATCH_SIZE = 16
-    for i in range(0, len(items), BATCH_SIZE):
-        chunk = items[i : i + BATCH_SIZE]
-        paths = [str(CALIB_DIR / it['rel_path']) for it in chunk]
-        results = model.predict(paths, imgsz=1280, conf=0.10, verbose=False)
-        for it, res in zip(chunk, results):
-            preds = [
-                {'cls': int(c), 'conf': float(cf), 'box': b.tolist()}
-                for b, c, cf in zip(res.boxes.xyxy.cpu().numpy(), res.boxes.cls.cpu().numpy(), res.boxes.conf.cpu().numpy())
-            ]
-            gt_boxes = [
-                {'cls': b['cls_id'], 'box': [b['box2d']['x1'], b['box2d']['y1'], b['box2d']['x2'], b['box2d']['y2']]}
-                for b in it['boxes']
-            ]
-            calib_cache.append({'rel_path': it['rel_path'], 'preds': preds, 'gt': gt_boxes})
-    cache_file.write_text(json.dumps(calib_cache), encoding='utf-8')
-    print(f'Done inference CALIB: {len(calib_cache)} images -> saved calib_cache.json')
-# Cell 3: Đối chứng Temperature Scaling (1 tham số) vs Platt Scaling (2 tham số T*, b*)
-CLASSES = [
-    'person', 'rider', 'car', 'bus', 'truck',
-    'bike', 'motor', 'traffic light', 'traffic sign', 'train'
-]
-RARE_CLASSES = {'bike', 'motor', 'rider', 'bus', 'train'}
+| Mã | Chỉ số | CALIB | EVAL-BDD | **PILOT-BDD** | Nguồn PILOT |
+| --- | --- | --- | --- | --- | --- |
+| O1 | Giảm workload = ảnh tự chấp nhận / tổng ảnh | 60,00% | 58,35% | **58,88%** (review 2.673 / 6.500 ảnh) | `results/pilot/pilot_final_report.json` → `domains.bdd100k` |
+| O2 | Error recall = lỗi trong hàng đợi review / tổng lỗi | 59,36% | 60,12% | **60,09%** | như trên |
+| O3 | ECE thô → sau Platt | 0,1616 → 0,0029 (fit và đo cùng dữ liệu) | 0,1613 → 0,0037 | **0,1612 → 0,0029** | `ece_on_pilot.bdd100k` |
+| O4 | Lỗi / 100 vật thể GT trong phần tự chấp nhận | 46,93 | 46,91 | **46,91** | `auto_accept_errors_per_100_gt` |
+| — | Lỗi còn lại / toàn bộ vật thể GT sau review | 19,71% | 19,32% | 19,32% | `final_dataset_leakage_pct` |
+| — | Không review (mốc so sánh) | 48,49 lỗi/100 GT | 48,45 | 48,41 | `baseline_no_review` |
 
-raw_probs, calib_logits, calib_targets = [], [], []
-for item in calib_cache:
-    for p in item['preds']:
-        if p['conf'] < 0.25:
-            continue
-        is_tp = any(p['cls'] == g['cls'] and compute_box_iou(p['box'], g['box']) >= 0.50 for g in item['gt'])
-        pr = np.clip(p['conf'], 1e-5, 1.0 - 1e-5)
-        raw_probs.append(pr)
-        calib_logits.append(np.log(pr / (1.0 - pr)))
-        calib_targets.append(1.0 if is_tp else 0.0)
+Số EVAL lấy từ `results/eval/eval_final_report.json` → `locked_operating_point_domains.bdd100k`. Số CALIB lấy từ `calibration_summary_platt.json` → `locked_operating_point`.
 
-raw_probs     = np.array(raw_probs)
-calib_logits  = np.array(calib_logits)
-calib_targets = np.array(calib_targets)
+## 3. So sánh chính sách ở cùng % review (SC), EVAL-BDD
 
-# 1) Temperature Scaling (1 tham số T*)
-opt_T = float(minimize_scalar(
-    lambda T: -np.mean(
-        calib_targets * np.log(np.clip(1.0 / (1.0 + np.exp(-calib_logits / T)), 1e-6, 1.0 - 1e-6)) +
-        (1.0 - calib_targets) * np.log(np.clip(1.0 - 1.0 / (1.0 + np.exp(-calib_logits / T)), 1e-6, 1.0 - 1e-6))
-    ),
-    bounds=(0.5, 5.0), method='bounded'
-).x)
-ts_probs = 1.0 / (1.0 + np.exp(-calib_logits / opt_T))
+| % review | C (Platt + 5 cờ) | Platt-only | Confidence thô | Đếm box (conf ≥ 0,10) | Ngẫu nhiên |
+| --- | --- | --- | --- | --- | --- |
+| 30% | **46,22%** | 45,00% | 45,05% | 46,05% | 30% |
+| 40% | **58,40%** | 57,16% | 57,08% | 58,16% | 40% |
+| 50% | **69,14%** | 68,12% | 68,00% | 68,49% | 50% |
 
-# 2) Platt Scaling (2 tham số T*, b* — Chọn khóa cứng cho EVAL & PILOT)
-def platt_nll(params):
-    T, b = params
-    q = np.clip(1.0 / (1.0 + np.exp(-(calib_logits / T + b))), 1e-7, 1.0 - 1e-7)
-    return float(-np.mean(calib_targets * np.log(q) + (1.0 - calib_targets) * np.log(1.0 - q)))
+Nguồn: `results/eval/eval_final_report.json` → `exact_equal_budget_domains.bdd100k`.
 
-res_platt = minimize(platt_nll, x0=[1.0, 0.0], bounds=[(0.2, 5.0), (-5.0, 5.0)], method='L-BFGS-B')
-PLATT_T, PLATT_B = float(res_platt.x[0]), float(res_platt.x[1])
-platt_probs = 1.0 / (1.0 + np.exp(-(calib_logits / PLATT_T + PLATT_B)))
+SC (C ≥ confidence thô ở cả 3 mốc) **đạt**. Tuy vậy, C chỉ hơn cách xếp ảnh theo số box 0,2–0,7 điểm %. Phần lớn lợi thế đến từ việc ưu tiên ảnh đông vật thể. Các trọng số 5 cờ là hệ số thiết kế, chưa được fit.
 
-print(f'[CALIB] Tổng số box (conf>=0.25): {len(raw_probs)} | TP rate: {calib_targets.mean()*100:.2f}%')
-print(f'[CALIB] Temp Scaling : T* = {opt_T:.4f}')
-print(f'[CALIB] Platt Scaling: T* = {PLATT_T:.4f}, b* = {PLATT_B:+.4f}')
-# Cell 4: Tính ECE (Raw vs Temp vs Platt), Vẽ Reliability Diagram & Khóa Ngưỡng Phân vị CALIB
-def compute_ece_detailed(probs, targets, n_bins=10):
-    bins = np.linspace(0.0, 1.0, n_bins + 1)
-    ece, bin_conf, bin_acc, rows = 0.0, [], [], []
-    for i in range(n_bins):
-        mask = (probs > bins[i]) & (probs <= bins[i + 1])
-        cnt = int(mask.sum())
-        if cnt > 0:
-            c_m, a_m = float(probs[mask].mean()), float(targets[mask].mean())
-            gap = abs(a_m - c_m)
-            ece += float(mask.mean()) * gap
-            bin_conf.append(c_m); bin_acc.append(a_m)
-            rows.append({'bin': f'({bins[i]:.1f}, {bins[i+1]:.1f}]', 'count': cnt, 'avg_conf': round(c_m, 4), 'avg_acc': round(a_m, 4), 'gap': round(gap, 4)})
-    return float(ece), bin_conf, bin_acc, rows
+Về tên gọi: trong repo, "A" là confidence thô. Theo Charter, A là review 100% và B là confidence thô. Báo cáo cuối dùng tên theo Charter.
 
-ece_raw,   bc_raw, ba_raw, rows_raw = compute_ece_detailed(raw_probs, calib_targets)
-ece_ts,    bc_ts,  ba_ts,  rows_ts  = compute_ece_detailed(ts_probs, calib_targets)
-ece_platt, bc_pl,  ba_pl,  rows_pl  = compute_ece_detailed(platt_probs, calib_targets)
+## 4. Đề xuất mục tiêu
 
-print(f'=== ECE: Raw={ece_raw:.4f} | Temp={ece_ts:.4f} | Platt={ece_platt:.4f} (-{(1 - ece_platt/ece_raw)*100:.1f}%) ===')
+| Mã | Đề xuất | Kết quả PILOT-BDD | Căn cứ |
+| --- | --- | --- | --- |
+| O1 | Giảm workload **≥ 55%** | 58,88% (đạt) | CALIB 60%; chừa 5 điểm % cho chênh lệch khi áp ngưỡng sang tập mới (đề xuất từ bản 2). |
+| O2 | Error recall **≥ 55%** | 60,09% (đạt) | CALIB 59,36%; chừa khoảng 4 điểm % (đề xuất từ bản 2). |
+| SC | C ≥ confidence thô ở 30/40/50% | Đạt trên EVAL-BDD | Charter. Báo kèm baseline đếm box và ngẫu nhiên. |
+| O3 | ECE sau Platt < ECE thô | 0,1612 → 0,0029 (đạt) | Charter. Decision log ghi việc đổi từ temperature scaling sang Platt (2 tham số). |
+| O4, C1 | **Cần mentor chọn**, xem mục 5 | 46,91 lỗi/100 GT | |
 
-# Tính ngưỡng cắt phân vị trên CALIB (4,000 BDD) cho 3 chính sách A / B / C (Expected-Error SUM)
-def platt_scale_probs(confs, T=PLATT_T, b=PLATT_B):
-    arr = np.clip(np.asarray(confs, dtype=np.float64), 1e-5, 1.0 - 1e-5)
-    logits = np.log(arr / (1.0 - arr))
-    return (1.0 / (1.0 + np.exp(-(logits / T + b)))).tolist()
+## 5. Con số 3% và bước siết τ\*
 
-def score_calib_image(preds):
-    high = [p for p in preds if p['conf'] >= 0.25]
-    low  = [p for p in preds if 0.10 <= p['conf'] < 0.25]
-    nh = len(high)
-    if nh > 0:
-        raw_c = [p['conf'] for p in high]
-        cal_c = platt_scale_probs(raw_c)
-        sa = float(sum(1.0 - c for c in raw_c))
-        sb = float(sum(1.0 - c for c in cal_c))
-        n_tiny = sum(1 for p in high if (p['box'][2]-p['box'][0])*(p['box'][3]-p['box'][1]) < 225)
-        n_rare = sum(1 for p in high if CLASSES[p['cls']] in RARE_CLASSES)
-        n_ov = sum(1 for i in range(nh) for j in range(i+1, nh)
-                   if (high[i]['cls'] == high[j]['cls'] and compute_box_iou(high[i]['box'], high[j]['box']) > 0.55)
-                   or (high[i]['cls'] != high[j]['cls'] and compute_box_iou(high[i]['box'], high[j]['box']) > 0.70))
-        sc = sb + 0.35 * len(low) + 0.30 * n_tiny + 0.50 * n_ov + 0.40 * n_rare
-    else:
-        sa = sb = 2.0
-        sc = 2.0 + 0.35 * len(low)
-    return {'A_raw_conf': sa, 'B_platt_only': sb, 'C_platt_5flags': sc}
+Phần ảnh tự chấp nhận có khoảng **47 lỗi trên 100 vật thể** ở mọi mức review, vì model chỉ đạt mAP50-95 ≈ 0,30 và khoảng 6/10 lỗi là vật thể sót. Mức 3% tuyệt đối vì vậy không đạt được với model hiện tại.
 
-calib_scores = [score_calib_image(it['preds']) for it in calib_cache]
-cutoffs_final = {}
-for budget in (0.3, 0.4, 0.5):
-    cutoffs_final[str(budget)] = {
-        m: round(float(np.quantile([s[m] for s in calib_scores], 1.0 - budget)), 4)
-        for m in ('A_raw_conf', 'B_platt_only', 'C_platt_5flags')
-    }
-print('\n=== CUTOFFS_FINAL_FROM_CALIB (Expected-Error SUM) ===')
-print(json.dumps(cutoffs_final, indent=2))
+Spot-check 5% phần tự chấp nhận trên PILOT-BDD: 191 ảnh, 3.188 vật thể, 1.485 lỗi → **46,58 lỗi/100 GT, CI 95% [43,83; 49,33]**. CI tính theo cụm ảnh, có hiệu chỉnh lấy mẫu hữu hạn (`scripts/pilot_audit.py`). Mô phỏng 500 lần cho thấy khoảng này chứa giá trị thật 96% số lần. Nguồn: `pilot_final_report.json` → `domains.bdd100k.spot_check_5pct`.
 
-summary_platt = {
-    'weights': str(WEIGHTS_PATH),
-    'num_images': len(calib_cache),
-    'num_boxes_conf_ge_025': int(len(raw_probs)),
-    'temp_scaling_T_star': round(opt_T, 4),
-    'platt_T_star': round(PLATT_T, 4),
-    'platt_b_star': round(PLATT_B, 4),
-    'ece_raw': round(ece_raw, 4),
-    'ece_temp_scaling': round(ece_ts, 4),
-    'ece_platt_scaling': round(ece_platt, 4),
-    'cutoffs_final_from_calib': cutoffs_final,
-}
-(OUT_DIR / 'calibration_summary_platt.json').write_text(json.dumps(summary_platt, indent=2), encoding='utf-8')
+Ba cách hiểu để mentor chọn:
+- **(a) 3% là mức tăng cho phép so với CALIB** (nhóm đề xuất). Trần = 46,93 + 3 = **49,93 lỗi/100 GT** phần tự chấp nhận. Siết τ\* (× 0,85) khi cận trên CI > 49,93. Cận trên PILOT là 49,33, nên **không siết**. Biên chỉ còn 0,6 điểm, nên một lần spot-check xấu có thể kích hoạt siết.
+- **(b) 3% tuyệt đối trên toàn bộ vật thể.** Cần review khoảng 80% ảnh; O1 chỉ còn khoảng 20%.
+- **(c) Giữ 3% như đã viết.** Báo O4 "không đạt" kèm lý do (chất lượng pre-label), coi là kết quả âm được nghiệm thu theo Charter.
 
-plt.figure(figsize=(6.5, 5.2))
-plt.plot([0, 1], [0, 1], 'k--', label='Perfect Calibration (ECE=0)')
-plt.plot(bc_raw, ba_raw, 'o-', label=f'Raw (ECE={ece_raw:.4f})')
-plt.plot(bc_ts,  ba_ts,  '^-', label=f'Temp Scaling T*={opt_T:.4f} (ECE={ece_ts:.4f})')
-plt.plot(bc_pl,  ba_pl,  's-', label=f'Platt T*={PLATT_T:.4f}, b*={PLATT_B:+.4f} (ECE={ece_platt:.4f})')
-plt.xlabel('Predicted Confidence')
-plt.ylabel('Empirical Accuracy (IoU>=0.50)')
-plt.title('Reliability Diagram (CALIB 4,000 BDD)')
-plt.legend(); plt.grid(True, alpha=0.3)
-plt.savefig(OUT_DIR / 'reliability_diagram_platt.png', dpi=150, bbox_inches='tight')
-plt.show()
-zip_path = shutil.make_archive(str(OUT_DIR.parent / 'calib_results'), 'zip', OUT_DIR)
-print('Saved:', OUT_DIR / 'reliability_diagram_platt.png', '|', OUT_DIR / 'calibration_summary_platt.json', '| zip ->', zip_path)
+Vòng siết đã cài trong `5_pilot.ipynb`. Trần sẽ được điền vào `production_audit.approved_ceiling_errors_per_100_gt` trong `results/calib/review_policy_config.json` khi mentor chốt; hiện là `null`.
 
+## 6. Hạn chế còn lại
 
-Sau khi mentor trả lời, ghi số chốt vào `docs/decision_log.md` có ngày (WBS 1.1.4).
+- EVAL đã được dùng để chọn công thức policy, nên số chính thức là PILOT.
+- ECE CALIB là số đo trên chính dữ liệu fit; số O3 hợp lệ là EVAL/PILOT.
+- Estimator: thời gian gán tay (`manual_sec`) đang đo trên ảnh trong hàng đợi review rồi nhân cho toàn tập. Ảnh trong hàng đợi đông vật thể hơn, nên % tiết kiệm thời gian có thể bị phóng đại. Cần bấm `manual_sec` trên mẫu ngẫu nhiên toàn tập.
+- KITTI (bổ sung, không tính đạt/trượt): ở 40% review, C bắt 64,64% lỗi trên PILOT-KITTI nhưng kém confidence thô trên EVAL-KITTI (63,98% so với 66,01%). ECE sau Platt tăng lên khoảng 0,33. Cần policy và hiệu chỉnh riêng nếu dùng cho KITTI.
+
+Sau khi mentor trả lời, Chi ghi số chốt vào `docs/decision_log.md` có ngày (WBS 1.1.4).
