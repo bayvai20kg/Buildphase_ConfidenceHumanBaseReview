@@ -1,0 +1,97 @@
+{
+ "split": "eval",
+ "domain": "bdd100k",
+ "n_images": 6500,
+ "n_gt": 158915,
+ "thresholds": {
+  "conf_missing": 0.7,
+  "conf_class": 0.5,
+  "conf_shift": 0.5,
+  "min_area": 0.0,
+  "shift_iou": [
+   0.3,
+   0.5
+  ]
+ },
+ "n_suspect_boxes": 5750,
+ "n_suspect_images": 3472,
+ "pct_suspect_images": 53.42,
+ "suspect_boxes_by_type": {
+  "sai_lop": 2081,
+  "box_lech": 3105,
+  "thieu_nhan": 564
+ },
+ "suspect_images_by_type": {
+  "sai_lop": 1614,
+  "box_lech": 2274,
+  "thieu_nhan": 512
+ },
+ "images_by_max_conf": {
+  "0.9+": 48,
+  "0.8-0.9": 603,
+  "0.7-0.8": 1035,
+  "0.5-0.7": 1786
+ },
+ "suspect_boxes_by_area": {
+  ">=9216": 956,
+  "1024-9216": 2439,
+  "225-1024": 1939,
+  "<225": 416
+ },
+ "suspect_boxes_by_model_class": {
+  "car": 2556,
+  "traffic sign": 894,
+  "traffic light": 849,
+  "person": 554,
+  "truck": 537,
+  "bus": 201,
+  "bike": 101,
+  "rider": 41,
+  "motor": 17
+ },
+ "top_class_confusions": {
+  "truck->car": 584,
+  "bus->truck": 259,
+  "bus->car": 238,
+  "rider->person": 218,
+  "car->truck": 210,
+  "truck->bus": 112,
+  "car->bus": 61,
+  "traffic light->traffic sign": 58,
+  "traffic sign->traffic light": 51,
+  "person->car": 35
+ },
+ "suspect_images_by_partition": {
+  "auto": {
+   "n": 1636,
+   "pct_of_partition": 43.13
+  },
+  "review": {
+   "n": 1836,
+   "pct_of_partition": 67.82
+  }
+ },
+ "suspect_boxes_per_100_gt": 3.62,
+ "images_for_top_k": {
+  "100": {
+   "n_images": 100,
+   "pct": 1.54,
+   "min_max_conf": 0.8885
+  },
+  "300": {
+   "n_images": 300,
+   "pct": 4.62,
+   "min_max_conf": 0.8508
+  },
+  "500": {
+   "n_images": 500,
+   "pct": 7.69,
+   "min_max_conf": 0.8201
+  },
+  "1000": {
+   "n_images": 1000,
+   "pct": 15.38,
+   "min_max_conf": 0.7622
+  }
+ }
+}
