@@ -1,0 +1,658 @@
+{
+ "eval": {
+  "meta": {
+   "version": "sim_all_suspects",
+   "split": "eval",
+   "created_utc": "2026-12-07T17:30:37+00:00",
+   "base": "results/eval/eval_cache.json",
+   "base_sha256": "9cbd04382f72a27d2a862ff5180ee2dcba21349152108a37042292f461722327",
+   "rules_file": "correction_rules_v1.md",
+   "rules_sha256": "c5a5db495149ec782d13f535431fb3824f49cb3547e1e691f5d62ca770654305",
+   "source": {
+    "simulation": "top 100.0% anh nghi van, coi model dung"
+   },
+   "n_images_changed": 3472,
+   "note": "Chi chua anh bi doi; anh khac giu GT goc. GT goc khong bi ghi de."
+  },
+  "actions": {
+   "R1/thay": 5186,
+   "R2/them": 564
+  },
+  "goc": {
+   "ece": {
+    "n_boxes": 132875,
+    "tp_rate_pct": 74.99,
+    "ece_raw": 0.1613,
+    "ece_platt": 0.0037
+   },
+   "baseline_no_review": {
+    "total_imgs": 6500,
+    "total_gt": 158915,
+    "total_errors": 76993,
+    "precision_pct": 74.99,
+    "recall_pct": 62.7,
+    "final_leakage_pct": 48.45,
+    "error_breakdown": {
+     "wrong_cls": 3213,
+     "loc_err": 12292,
+     "fp_err": 17724,
+     "fn_err": 43764
+    }
+   },
+   "locked_tau": {
+    "total_imgs": 6500,
+    "review_imgs": 2707,
+    "auto_imgs": 3793,
+    "workload_reduction_pct": 58.35,
+    "error_recall_pct": 60.12,
+    "auto_accept_errors_per_100_gt": 46.91,
+    "auto_accept_error_rate_pct": 46.91,
+    "final_dataset_leakage_pct": 19.32,
+    "auto_accept_precision_pct": 77.06,
+    "auto_accept_recall_pct": 63.26,
+    "leaked_breakdown": {
+     "wrong_cls": 1274,
+     "loc_err": 4396,
+     "fp_err": 6654,
+     "fn_err": 18378
+    }
+   },
+   "spot_check_5pct": {
+    "audit_imgs": 189,
+    "audit_gt_objs": 3227,
+    "audit_errors": 1540,
+    "errors_per_100_gt": 47.722342733188725,
+    "ci95_lower_errors_per_100_gt": 45.04036234001013,
+    "ci95_upper_errors_per_100_gt": 50.40432312636731,
+    "ci_method": "image_cluster_ratio_linearization_fpc",
+    "p_hat_pct": 47.72,
+    "ci95_half_pct": 2.68,
+    "ci95_upper_pct": 50.4
+   },
+   "error_recall_equal_budget": {
+    "30pct": {
+     "C_platt_5flags": 46.22,
+     "B_platt_only": 45.0,
+     "A_raw_conf": 45.05,
+     "box_count": 46.05,
+     "random": 30.0
+    },
+    "40pct": {
+     "C_platt_5flags": 58.4,
+     "B_platt_only": 57.16,
+     "A_raw_conf": 57.08,
+     "box_count": 58.16,
+     "random": 40.0
+    },
+    "50pct": {
+     "C_platt_5flags": 69.14,
+     "B_platt_only": 68.12,
+     "A_raw_conf": 68.0,
+     "box_count": 68.49,
+     "random": 50.0
+    }
+   }
+  },
+  "sua": {
+   "ece": {
+    "n_boxes": 132875,
+    "tp_rate_pct": 79.3,
+    "ece_raw": 0.2044,
+    "ece_platt": 0.0444
+   },
+   "baseline_no_review": {
+    "total_imgs": 6500,
+    "total_gt": 159479,
+    "total_errors": 71266,
+    "precision_pct": 79.3,
+    "recall_pct": 66.07,
+    "final_leakage_pct": 44.69,
+    "error_breakdown": {
+     "wrong_cls": 1147,
+     "loc_err": 9195,
+     "fp_err": 17160,
+     "fn_err": 43764
+    }
+   },
+   "locked_tau": {
+    "total_imgs": 6500,
+    "review_imgs": 2707,
+    "auto_imgs": 3793,
+    "workload_reduction_pct": 58.35,
+    "error_recall_pct": 60.22,
+    "auto_accept_errors_per_100_gt": 43.14,
+    "auto_accept_error_rate_pct": 43.14,
+    "final_dataset_leakage_pct": 17.78,
+    "auto_accept_precision_pct": 81.44,
+    "auto_accept_recall_pct": 66.58,
+    "leaked_breakdown": {
+     "wrong_cls": 389,
+     "loc_err": 3198,
+     "fp_err": 6385,
+     "fn_err": 18378
+    }
+   },
+   "spot_check_5pct": {
+    "audit_imgs": 189,
+    "audit_gt_objs": 3245,
+    "audit_errors": 1415,
+    "errors_per_100_gt": 43.6055469953775,
+    "ci95_lower_errors_per_100_gt": 41.02507332953213,
+    "ci95_upper_errors_per_100_gt": 46.186020661222884,
+    "ci_method": "image_cluster_ratio_linearization_fpc",
+    "p_hat_pct": 43.61,
+    "ci95_half_pct": 2.58,
+    "ci95_upper_pct": 46.19
+   },
+   "error_recall_equal_budget": {
+    "30pct": {
+     "C_platt_5flags": 46.28,
+     "B_platt_only": 44.97,
+     "A_raw_conf": 44.91,
+     "box_count": 45.96,
+     "random": 30.0
+    },
+    "40pct": {
+     "C_platt_5flags": 58.49,
+     "B_platt_only": 57.19,
+     "A_raw_conf": 57.0,
+     "box_count": 58.05,
+     "random": 40.0
+    },
+    "50pct": {
+     "C_platt_5flags": 69.22,
+     "B_platt_only": 68.19,
+     "A_raw_conf": 67.94,
+     "box_count": 68.45,
+     "random": 50.0
+    }
+   }
+  },
+  "table": [
+   {
+    "metric": "O1 workload reduction % (tai tau*)",
+    "goc": 58.35,
+    "sua": 58.35,
+    "chenh": 0.0
+   },
+   {
+    "metric": "O2 error recall % (tai tau*)",
+    "goc": 60.12,
+    "sua": 60.22,
+    "chenh": 0.1
+   },
+   {
+    "metric": "O3 ECE tho",
+    "goc": 0.1613,
+    "sua": 0.2044,
+    "chenh": 0.0431
+   },
+   {
+    "metric": "O3 ECE Platt",
+    "goc": 0.0037,
+    "sua": 0.0444,
+    "chenh": 0.0407
+   },
+   {
+    "metric": "O4 loi / 100 GT phan auto-accept",
+    "goc": 46.91,
+    "sua": 43.14,
+    "chenh": -3.77
+   },
+   {
+    "metric": "Loi lot / toan bo GT %",
+    "goc": 19.32,
+    "sua": 17.78,
+    "chenh": -1.54
+   },
+   {
+    "metric": "Khong review: loi / 100 GT",
+    "goc": 48.45,
+    "sua": 44.69,
+    "chenh": -3.76
+   },
+   {
+    "metric": "Detector precision %",
+    "goc": 74.99,
+    "sua": 79.3,
+    "chenh": 4.31
+   },
+   {
+    "metric": "Detector recall %",
+    "goc": 62.7,
+    "sua": 66.07,
+    "chenh": 3.37
+   },
+   {
+    "metric": "So box GT",
+    "goc": 158915,
+    "sua": 159479,
+    "chenh": 564
+   },
+   {
+    "metric": "Tong loi",
+    "goc": 76993,
+    "sua": 71266,
+    "chenh": -5727
+   },
+   {
+    "metric": "Spot-check 5%: loi / 100 GT",
+    "goc": 47.72,
+    "sua": 43.61,
+    "chenh": -4.11
+   },
+   {
+    "metric": "Spot-check 5%: CI95 tren",
+    "goc": 50.4,
+    "sua": 46.19,
+    "chenh": -4.21
+   },
+   {
+    "metric": "Loi wrong_cls (khong review)",
+    "goc": 3213,
+    "sua": 1147,
+    "chenh": -2066
+   },
+   {
+    "metric": "Loi loc_err (khong review)",
+    "goc": 12292,
+    "sua": 9195,
+    "chenh": -3097
+   },
+   {
+    "metric": "Loi fp_err (khong review)",
+    "goc": 17724,
+    "sua": 17160,
+    "chenh": -564
+   },
+   {
+    "metric": "Loi fn_err (khong review)",
+    "goc": 43764,
+    "sua": 43764,
+    "chenh": 0
+   },
+   {
+    "metric": "SC @30pct review: C",
+    "goc": 46.22,
+    "sua": 46.28,
+    "chenh": 0.06
+   },
+   {
+    "metric": "SC @30pct review: dem box",
+    "goc": 46.05,
+    "sua": 45.96,
+    "chenh": -0.09
+   },
+   {
+    "metric": "SC @30pct review: C - dem box",
+    "goc": 0.17,
+    "sua": 0.32,
+    "chenh": 0.15
+   },
+   {
+    "metric": "SC @40pct review: C",
+    "goc": 58.4,
+    "sua": 58.49,
+    "chenh": 0.09
+   },
+   {
+    "metric": "SC @40pct review: dem box",
+    "goc": 58.16,
+    "sua": 58.05,
+    "chenh": -0.11
+   },
+   {
+    "metric": "SC @40pct review: C - dem box",
+    "goc": 0.24,
+    "sua": 0.44,
+    "chenh": 0.2
+   },
+   {
+    "metric": "SC @50pct review: C",
+    "goc": 69.14,
+    "sua": 69.22,
+    "chenh": 0.08
+   },
+   {
+    "metric": "SC @50pct review: dem box",
+    "goc": 68.49,
+    "sua": 68.45,
+    "chenh": -0.04
+   },
+   {
+    "metric": "SC @50pct review: C - dem box",
+    "goc": 0.65,
+    "sua": 0.77,
+    "chenh": 0.12
+   }
+  ]
+ },
+ "pilot": {
+  "meta": {
+   "version": "sim_all_suspects",
+   "split": "pilot",
+   "created_utc": "2026-12-07T17:30:42+00:00",
+   "base": "results/pilot/pilot_cache.json",
+   "base_sha256": "ad89b6592fb836b3167d695d6890bf18b591bbee7cd6d853bcf09230d95b2462",
+   "rules_file": "correction_rules_v1.md",
+   "rules_sha256": "c5a5db495149ec782d13f535431fb3824f49cb3547e1e691f5d62ca770654305",
+   "source": {
+    "simulation": "top 100.0% anh nghi van, coi model dung"
+   },
+   "n_images_changed": 3452,
+   "note": "Chi chua anh bi doi; anh khac giu GT goc. GT goc khong bi ghi de."
+  },
+  "actions": {
+   "R1/thay": 5179,
+   "R2/them": 561
+  },
+  "goc": {
+   "ece": {
+    "n_boxes": 132221,
+    "tp_rate_pct": 74.99,
+    "ece_raw": 0.1612,
+    "ece_platt": 0.0029
+   },
+   "baseline_no_review": {
+    "total_imgs": 6500,
+    "total_gt": 158103,
+    "total_errors": 76542,
+    "precision_pct": 74.99,
+    "recall_pct": 62.72,
+    "final_leakage_pct": 48.41,
+    "error_breakdown": {
+     "wrong_cls": 3151,
+     "loc_err": 12315,
+     "fp_err": 17597,
+     "fn_err": 43479
+    }
+   },
+   "locked_tau": {
+    "total_imgs": 6500,
+    "review_imgs": 2673,
+    "auto_imgs": 3827,
+    "workload_reduction_pct": 58.88,
+    "error_recall_pct": 60.09,
+    "auto_accept_errors_per_100_gt": 46.91,
+    "auto_accept_error_rate_pct": 46.91,
+    "final_dataset_leakage_pct": 19.32,
+    "auto_accept_precision_pct": 76.97,
+    "auto_accept_recall_pct": 63.41,
+    "leaked_breakdown": {
+     "wrong_cls": 1343,
+     "loc_err": 4288,
+     "fp_err": 6720,
+     "fn_err": 18198
+    }
+   },
+   "spot_check_5pct": {
+    "audit_imgs": 191,
+    "audit_gt_objs": 3188,
+    "audit_errors": 1485,
+    "errors_per_100_gt": 46.58092848180678,
+    "ci95_lower_errors_per_100_gt": 43.830430408287604,
+    "ci95_upper_errors_per_100_gt": 49.331426555325955,
+    "ci_method": "image_cluster_ratio_linearization_fpc",
+    "p_hat_pct": 46.58,
+    "ci95_half_pct": 2.75,
+    "ci95_upper_pct": 49.33
+   },
+   "error_recall_equal_budget": {
+    "30pct": {
+     "C_platt_5flags": 46.74,
+     "B_platt_only": 45.67,
+     "A_raw_conf": 45.46,
+     "box_count": 46.31,
+     "random": 30.0
+    },
+    "40pct": {
+     "C_platt_5flags": 58.74,
+     "B_platt_only": 57.54,
+     "A_raw_conf": 57.36,
+     "box_count": 58.36,
+     "random": 40.0
+    },
+    "50pct": {
+     "C_platt_5flags": 69.41,
+     "B_platt_only": 68.26,
+     "A_raw_conf": 68.21,
+     "box_count": 68.99,
+     "random": 50.0
+    }
+   }
+  },
+  "sua": {
+   "ece": {
+    "n_boxes": 132221,
+    "tp_rate_pct": 79.32,
+    "ece_raw": 0.2044,
+    "ece_platt": 0.0437
+   },
+   "baseline_no_review": {
+    "total_imgs": 6500,
+    "total_gt": 158664,
+    "total_errors": 70829,
+    "precision_pct": 79.32,
+    "recall_pct": 66.1,
+    "final_leakage_pct": 44.64,
+    "error_breakdown": {
+     "wrong_cls": 1124,
+     "loc_err": 9188,
+     "fp_err": 17037,
+     "fn_err": 43480
+    }
+   },
+   "locked_tau": {
+    "total_imgs": 6500,
+    "review_imgs": 2673,
+    "auto_imgs": 3827,
+    "workload_reduction_pct": 58.88,
+    "error_recall_pct": 60.29,
+    "auto_accept_errors_per_100_gt": 43.0,
+    "auto_accept_error_rate_pct": 43.0,
+    "final_dataset_leakage_pct": 17.73,
+    "auto_accept_precision_pct": 81.49,
+    "auto_accept_recall_pct": 66.82,
+    "leaked_breakdown": {
+     "wrong_cls": 413,
+     "loc_err": 3092,
+     "fp_err": 6422,
+     "fn_err": 18199
+    }
+   },
+   "spot_check_5pct": {
+    "audit_imgs": 191,
+    "audit_gt_objs": 3207,
+    "audit_errors": 1363,
+    "errors_per_100_gt": 42.50077954474587,
+    "ci95_lower_errors_per_100_gt": 39.83482967358733,
+    "ci95_upper_errors_per_100_gt": 45.16672941590441,
+    "ci_method": "image_cluster_ratio_linearization_fpc",
+    "p_hat_pct": 42.5,
+    "ci95_half_pct": 2.67,
+    "ci95_upper_pct": 45.17
+   },
+   "error_recall_equal_budget": {
+    "30pct": {
+     "C_platt_5flags": 47.0,
+     "B_platt_only": 45.84,
+     "A_raw_conf": 45.5,
+     "box_count": 46.27,
+     "random": 30.0
+    },
+    "40pct": {
+     "C_platt_5flags": 58.93,
+     "B_platt_only": 57.74,
+     "A_raw_conf": 57.35,
+     "box_count": 58.36,
+     "random": 40.0
+    },
+    "50pct": {
+     "C_platt_5flags": 69.57,
+     "B_platt_only": 68.39,
+     "A_raw_conf": 68.21,
+     "box_count": 68.94,
+     "random": 50.0
+    }
+   }
+  },
+  "table": [
+   {
+    "metric": "O1 workload reduction % (tai tau*)",
+    "goc": 58.88,
+    "sua": 58.88,
+    "chenh": 0.0
+   },
+   {
+    "metric": "O2 error recall % (tai tau*)",
+    "goc": 60.09,
+    "sua": 60.29,
+    "chenh": 0.2
+   },
+   {
+    "metric": "O3 ECE tho",
+    "goc": 0.1612,
+    "sua": 0.2044,
+    "chenh": 0.0432
+   },
+   {
+    "metric": "O3 ECE Platt",
+    "goc": 0.0029,
+    "sua": 0.0437,
+    "chenh": 0.0408
+   },
+   {
+    "metric": "O4 loi / 100 GT phan auto-accept",
+    "goc": 46.91,
+    "sua": 43.0,
+    "chenh": -3.91
+   },
+   {
+    "metric": "Loi lot / toan bo GT %",
+    "goc": 19.32,
+    "sua": 17.73,
+    "chenh": -1.59
+   },
+   {
+    "metric": "Khong review: loi / 100 GT",
+    "goc": 48.41,
+    "sua": 44.64,
+    "chenh": -3.77
+   },
+   {
+    "metric": "Detector precision %",
+    "goc": 74.99,
+    "sua": 79.32,
+    "chenh": 4.33
+   },
+   {
+    "metric": "Detector recall %",
+    "goc": 62.72,
+    "sua": 66.1,
+    "chenh": 3.38
+   },
+   {
+    "metric": "So box GT",
+    "goc": 158103,
+    "sua": 158664,
+    "chenh": 561
+   },
+   {
+    "metric": "Tong loi",
+    "goc": 76542,
+    "sua": 70829,
+    "chenh": -5713
+   },
+   {
+    "metric": "Spot-check 5%: loi / 100 GT",
+    "goc": 46.58,
+    "sua": 42.5,
+    "chenh": -4.08
+   },
+   {
+    "metric": "Spot-check 5%: CI95 tren",
+    "goc": 49.33,
+    "sua": 45.17,
+    "chenh": -4.16
+   },
+   {
+    "metric": "Loi wrong_cls (khong review)",
+    "goc": 3151,
+    "sua": 1124,
+    "chenh": -2027
+   },
+   {
+    "metric": "Loi loc_err (khong review)",
+    "goc": 12315,
+    "sua": 9188,
+    "chenh": -3127
+   },
+   {
+    "metric": "Loi fp_err (khong review)",
+    "goc": 17597,
+    "sua": 17037,
+    "chenh": -560
+   },
+   {
+    "metric": "Loi fn_err (khong review)",
+    "goc": 43479,
+    "sua": 43480,
+    "chenh": 1
+   },
+   {
+    "metric": "SC @30pct review: C",
+    "goc": 46.74,
+    "sua": 47.0,
+    "chenh": 0.26
+   },
+   {
+    "metric": "SC @30pct review: dem box",
+    "goc": 46.31,
+    "sua": 46.27,
+    "chenh": -0.04
+   },
+   {
+    "metric": "SC @30pct review: C - dem box",
+    "goc": 0.43,
+    "sua": 0.73,
+    "chenh": 0.3
+   },
+   {
+    "metric": "SC @40pct review: C",
+    "goc": 58.74,
+    "sua": 58.93,
+    "chenh": 0.19
+   },
+   {
+    "metric": "SC @40pct review: dem box",
+    "goc": 58.36,
+    "sua": 58.36,
+    "chenh": 0.0
+   },
+   {
+    "metric": "SC @40pct review: C - dem box",
+    "goc": 0.38,
+    "sua": 0.57,
+    "chenh": 0.19
+   },
+   {
+    "metric": "SC @50pct review: C",
+    "goc": 69.41,
+    "sua": 69.57,
+    "chenh": 0.16
+   },
+   {
+    "metric": "SC @50pct review: dem box",
+    "goc": 68.99,
+    "sua": 68.94,
+    "chenh": -0.05
+   },
+   {
+    "metric": "SC @50pct review: C - dem box",
+    "goc": 0.42,
+    "sua": 0.63,
+    "chenh": 0.21
+   }
+  ]
+ }
+}
