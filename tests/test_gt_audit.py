@@ -5,6 +5,7 @@ import os
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -50,6 +51,15 @@ class GtAuditTests(unittest.TestCase):
     def test_calib_is_refused(self):
         with self.assertRaises(SystemExit):
             load_cache(REPO, "calib")
+
+    def test_simulation_partitions(self):
+        suspects = self.tmp / "sus"
+        cache = {i["rel_path"]: i for i in load_cache(REPO, "pilot")}
+        images = read_csv(suspects / "images_pilot.csv")[:650]
+        for partition in ("all", "auto", "review"):
+            expected = {r["rel_path"] for r in images if partition == "all" or r["partition"] == partition}
+            changes = apply_and_rescore.changes_from_simulation(suspects, "pilot", 10, cache, partition)
+            self.assertEqual({c["rel_path"] for c in changes}, expected)
 
     def test_suspect_rules(self):
         rows = read_csv(self.tmp / "sus" / "suspects_pilot.csv")
@@ -114,6 +124,103 @@ class GtAuditTests(unittest.TestCase):
             if r["final"] == "model_dung" and r["gt_idx"] != "":
                 p = cache[r["rel_path"]]["preds"][int(r["pred_idx"])]
                 self.assertIn(dict(cls=p["cls"], box=p["box"]), ver["images"][r["rel_path"]])
+
+
+class ReviewCompletionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        box = [0, 0, 100, 100]
+        self.item = {"rel_path": "img.jpg", "gt": [{"cls": 4, "box": box}],
+                     "preds": [{"cls": 2, "box": box, "conf": 0.9}]}
+        self.rows = [dict(sid=sid, split="pilot", rel_path="img.jpg", cvat_name="img.jpg",
+                          type="sai_lop", is_control=0, pred_idx=0, gt_idx=0,
+                          model_cls="car", gt_cls="truck", annotators="AB") for sid in ("s1", "s2")]
+        self.manifest()
+        self.out = self.root / "review"
+
+    def manifest(self):
+        merge_reviews.write_csv(self.root / "manifest.csv", self.rows, export_cvat.MANIFEST_FIELDS)
+
+    def xml(self, filename, decisions, extra_shapes=(), tags=()):
+        shapes = [dict(label="MODEL", box=[0, 0, 100, 100], attrs=dict(sid=sid, quyet_dinh=d))
+                  for sid, d in decisions.items()]
+        path = self.root / filename
+        merge_reviews.write_cvat_xml(path, [dict(name="img.jpg", width=1280, height=720,
+                                                 shapes=shapes + list(extra_shapes), tags=tags)])
+        return str(path)
+
+    def merge(self, a, b=None, adj=()):
+        args = ["--task-dir", str(self.root), "--a", a, "--out", str(self.out)]
+        if b:
+            args += ["--b", b]
+        if adj:
+            args += ["--adj", *adj]
+        with patch.object(merge_reviews, "load_cache", return_value=[self.item]):
+            merge_reviews.main(args)
+        return json.loads((self.out / "agreement.json").read_text())
+
+    def test_missing_required_export_and_deliberate_single_review(self):
+        a = self.xml("a.xml", {"s1": "model_dung", "s2": "gt_dung"})
+        self.assertFalse(self.merge(a)["review_complete"])
+        with self.assertRaises(ValueError):
+            apply_and_rescore.reviewed_split(self.out)
+        self.assertTrue(all(not r["final"] for r in read_csv(self.out / "decisions_final.csv")))
+        for row in self.rows:
+            row["annotators"] = "A"
+        self.manifest()
+        self.assertTrue(self.merge(a)["review_complete"])
+        self.assertEqual(apply_and_rescore.reviewed_split(self.out), "pilot")
+        with (self.out / "extras_final.csv").open("a") as f:
+            f.write("changed")
+        with self.assertRaises(ValueError):
+            apply_and_rescore.reviewed_split(self.out)
+
+    def test_partial_adjudication_can_be_resumed_on_same_image(self):
+        a = self.xml("a.xml", dict(s1="model_dung", s2="model_dung"))
+        b = self.xml("b.xml", dict(s1="gt_dung", s2="gt_dung"))
+        j1 = self.xml("j1.xml", dict(s1="gt_dung", s2="chua_cham"))
+        rep = self.merge(a, b, [j1])
+        self.assertEqual(rep["pending_adjudication_images"], 1)
+        task = self.out / "adjudication/annotations.xml"
+        pending = [s["attrs"]["sid"] for s in merge_reviews.read_cvat_xml(task)["img.jpg"]["shapes"]
+                   if s["label"] == "MODEL"]
+        self.assertEqual(pending, ["s2"])
+        self.assertFalse(rep["review_complete"])
+        j2 = self.xml("j2.xml", dict(s2="model_dung"))
+        self.assertTrue(self.merge(a, b, [j1, j2])["review_complete"])
+        self.assertFalse(task.exists())
+
+    def test_compatible_class_and_geometry_edits(self):
+        box = [15, 10, 110, 108]
+        shape = dict(label="GT", box=box, attrs=dict(gt_idx="0", lop="car"))
+        decisions = dict(s1="gt_dung", s2="gt_dung")
+        a = self.xml("a.xml", decisions, [shape])
+        b = self.xml("b.xml", decisions, [shape])
+        self.assertTrue(self.merge(a, b)["review_complete"])
+        cache = {"img.jpg": self.item}
+        split = apply_and_rescore.reviewed_split(self.out)
+        _, changes = apply_and_rescore.changes_from_review(self.out, cache)
+        for order in (changes, list(reversed(changes))):
+            new, log = apply_and_rescore.apply(cache, order, split)
+            self.assertEqual(new["img.jpg"], [dict(cls=2, box=box)])
+            self.assertNotIn("R6", {r["rule"] for r in log})
+
+    def test_unfinished_freeform_box_dispute(self):
+        decisions = dict(s1="gt_dung", s2="gt_dung")
+        box = [20, 20, 110, 110]
+        shape = dict(label="GT", box=box, attrs=dict(gt_idx="0", lop="truck"))
+        a = self.xml("a.xml", decisions, [shape])
+        b = self.xml("b.xml", decisions)
+        j = self.xml("j.xml", {})
+        self.assertFalse(self.merge(a, b, [j])["review_complete"])
+        proposal = dict(label="SUA", box=box, attrs=dict(nguon="gt_box:0:A", lop="truck", giu="true"))
+        tag = dict(label="LOI_KHAC", attrs=dict(da_phan_xu="true"))
+        j = self.xml("j.xml", {}, [proposal], [tag])
+        self.assertTrue(self.merge(a, b, [j])["review_complete"])
+        extras = read_csv(self.out / "extras_final.csv")
+        self.assertEqual([(e["action"], e["gt_idx"]) for e in extras], [("box", "0")])
 
 
 if __name__ == "__main__":

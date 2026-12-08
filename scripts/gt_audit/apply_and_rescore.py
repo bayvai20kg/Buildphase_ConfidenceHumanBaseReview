@@ -35,11 +35,26 @@ LOG_FIELDS = ["split", "rel_path", "rule", "action", "gt_idx", "old_cls", "old_b
               "source", "sid", "status", "note"]
 
 
+def reviewed_split(review_dir):
+    report = json.loads((Path(review_dir) / "agreement.json").read_text(encoding="utf-8"))
+    if report.get("review_complete") is not True:
+        raise ValueError("Incomplete or legacy review. Run merge_reviews with all required exports before applying GT.")
+    for name in ("decisions_final.csv", "extras_final.csv"):
+        if sha256_file(Path(review_dir) / name) != report["export_sha256"][name]:
+            raise ValueError("Review CSV differs from completed merge. Regenerate the review.")
+    return report["split"]
+
+
 def changes_from_review(review_dir, cache):
+    split = reviewed_split(review_dir)
     dec = read_csv(Path(review_dir) / "decisions_final.csv")
     ext_path = Path(review_dir) / "extras_final.csv"
     ext = read_csv(ext_path) if ext_path.is_file() else []
-    split = dec[0]["split"] if dec else ext[0]["split"]
+    for row in dec + ext:
+        if row["split"] != split or row["status"] not in {"dong_y", "phan_xu", "mot_nguoi"}:
+            raise ValueError("Unresolved or inconsistent review row")
+    if any(row["final"] not in {"gt_dung", "model_dung", "ca_hai_sai", "khong_ro"} for row in dec):
+        raise ValueError("Missing or invalid final decision")
     ch = []
     for r in dec:
         item = cache[r["rel_path"]]
@@ -64,9 +79,11 @@ def changes_from_review(review_dir, cache):
     return split, ch
 
 
-def changes_from_simulation(sus_dir, split, top_pct, cache):
+def changes_from_simulation(sus_dir, split, top_pct, cache, partition="all"):
     imgs = read_csv(Path(sus_dir) / f"images_{split}.csv")
-    keep = {r["rel_path"] for r in imgs[:int(round(top_pct / 100 * len([1 for v in cache.values() if v['domain'] == 'bdd100k'])))]}
+    n_bdd = sum(v["domain"] == "bdd100k" for v in cache.values())
+    ranked = imgs[:round(top_pct / 100 * n_bdd)]
+    keep = {r["rel_path"] for r in ranked if partition == "all" or r["partition"] == partition}
     ch = []
     for s in read_csv(Path(sus_dir) / f"suspects_{split}.csv"):
         if s["rel_path"] not in keep:
@@ -102,11 +119,13 @@ def apply(cache, changes, split):
                 log.append(row)
                 continue
             if gi is not None and c["action"] != "them":
-                if gi in touched:
+                fields = {"doi_lop": {"cls"}, "sua_box": {"box"}}.get(c["action"], {"cls", "box"})
+                used = touched.setdefault(gi, set())
+                if used & fields:
                     row.update(rule="R6", note=f"xung dot: GT#{gi} da doi boi thay doi uu tien cao hon; bo qua")
                     log.append(row)
                     continue
-                touched[gi] = (c.get("sid") or "") + c["action"]
+                used.update(fields)
                 if c["action"] == "xoa":
                     deleted.add(gi)
                 elif c["action"] == "doi_lop":
@@ -186,10 +205,16 @@ def main(argv=None):
     ap.add_argument("--version", required=True)
     ap.add_argument("--review", nargs="*", default=[], help="thu muc ket qua merge_reviews, moi split 1 thu muc")
     ap.add_argument("--simulate-from")
+    ap.add_argument("--simulate-partition", choices=("all", "review", "auto"), default="all",
+                    help="Filter the selected top-ranked images by frozen review-policy partition.")
     ap.add_argument("--simulate-top-pct", type=float, default=10.0)
     ap.add_argument("--splits", nargs="+", default=list(ALLOWED_SPLITS))
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    if args.review and args.simulate_from:
+        ap.error("Run human review and simulation separately.")
+    if not 0 <= args.simulate_top_pct <= 100:
+        ap.error("--simulate-top-pct must be between 0 and 100")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     mods = import_repo(args.repo)
@@ -200,13 +225,15 @@ def main(argv=None):
     changes = defaultdict(list)
     sources = {}
     for d in args.review:
-        split, ch = changes_from_review(d, by_rp[read_csv(Path(d) / "decisions_final.csv")[0]["split"]])
+        review_split = json.loads((Path(d) / "agreement.json").read_text(encoding="utf-8"))["split"]
+        split, ch = changes_from_review(d, by_rp[review_split])
         changes[split] += ch
         sources[split] = {"review_dir": str(d), "decisions_sha256": sha256_file(Path(d) / "decisions_final.csv")}
     if args.simulate_from:
         for s in args.splits:
-            changes[s] += changes_from_simulation(args.simulate_from, s, args.simulate_top_pct, by_rp[s])
-            sources[s] = {"simulation": f"top {args.simulate_top_pct}% anh nghi van, coi model dung"}
+            changes[s] += changes_from_simulation(args.simulate_from, s, args.simulate_top_pct, by_rp[s], args.simulate_partition)
+            sources[s] = {"simulation": f"top {args.simulate_top_pct}% anh nghi van, coi model dung",
+                          "partition": args.simulate_partition}
     report, all_log = {}, []
     for s in args.splits:
         if s not in changes:
@@ -233,7 +260,7 @@ def main(argv=None):
           f"b = {pol['b']:.4f} (khoa tu CALIB, khong doi). Domain: BDD100K.", ""]
     if args.simulate_from:
         md += ["> **MO PHONG, KHONG PHAI KET QUA THAT.** Coi moi nghi van trong top "
-               f"{args.simulate_top_pct}% anh la GT sai va model dung. Day la can tren cua anh huong.", ""]
+               f"{args.simulate_top_pct}% anh thuoc phan vung {args.simulate_partition} la GT sai va model dung.", ""]
     for s, r in report.items():
         md += [f"## {s.upper()}: {r['meta']['n_images_changed']} anh doi GT", "",
                "Hanh dong: " + ", ".join(f"{k}: {v}" for k, v in r["actions"].items()), "",

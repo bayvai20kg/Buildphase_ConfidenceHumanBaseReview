@@ -2,7 +2,7 @@
 
 Quy tac: `correction_rules_v1.md` sha256 `c5a5db495149ec78…`. tau* = 9.7721, Platt T = 0.6650, b = 0.8718 (khoa tu CALIB, khong doi). Domain: BDD100K.
 
-> **MO PHONG, KHONG PHAI KET QUA THAT.** Coi moi nghi van trong top 10.0% anh la GT sai va model dung. Day la can tren cua anh huong.
+> **MO PHONG, KHONG PHAI KET QUA THAT.** Coi moi nghi van trong top 10.0% anh thuoc phan vung all la GT sai va model dung.
 
 ## EVAL: 650 anh doi GT
 

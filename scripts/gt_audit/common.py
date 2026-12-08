@@ -148,7 +148,8 @@ def cvat_labels():
             _attr("nguon", "text", [""], ""),
             _attr("giu", "checkbox", ["true"], "true")]),
         dict(name="LOI_KHAC", color="#f59e0b", type="tag", attributes=[
-            _attr("ghi_chu", "text", [""], "")]),
+            _attr("ghi_chu", "text", [""], ""),
+            _attr("da_phan_xu", "checkbox", ["false"], "false")]),
     ]
 
 

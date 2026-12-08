@@ -68,6 +68,14 @@ python -m scripts.gt_audit.apply_and_rescore \
 ```
 Ra: `pilot_gt_v1.json` (chỉ chứa ảnh bị đổi, kèm sha256 của cache gốc và của file quy tắc), `gt_change_log_v1.csv` (mỗi thay đổi: quy tắc, GT cũ, GT mới, nguồn), `rescore_report_v1.md` (bảng O1–O4, ECE, spot-check, baseline, SC @30/40/50% cho cả 2 cột).
 
+### Hoàn tất một đợt chấm
+
+Với ảnh giao cho A và B, cần có cả hai export. Báo cáo liệt kê export thiếu và số ảnh còn bất đồng. Khi phân xử nhiều lượt, truyền tất cả XML qua `--adj` theo thứ tự cũ đến mới. Task xuất lại chứa các mục còn chờ. Với tranh chấp sửa tự do, xử lý các đề xuất trên ảnh rồi tick `da_phan_xu` trên tag `LOI_KHAC` để xác nhận đã xem hết. Cập nhật schema label trước khi dùng task cũ có tranh chấp sửa tự do. Chạy lại bước merge cho các export cũ để tạo trường `review_complete`. Chỉ khi trường này bằng `true`, bước áp GT mới tiếp tục.
+
+### Mô phỏng theo vùng
+
+Dùng `--simulate-partition auto`, `review` hoặc `all` cùng `--simulate-from`. Công cụ chọn top ảnh của toàn tập trước, rồi lấy các nghi vấn thuộc vùng đã chọn. Chọn tên phiên bản hoặc thư mục đầu ra riêng cho từng kịch bản.
+
 ### Test
 ```bash
 python -m unittest tests.test_gt_audit -v

@@ -30,7 +30,7 @@ Repo và thư mục dự án không có ảnh BDD gốc (chỉ có cache dự đ
 
 ## 3. Mô phỏng độ nhạy: nếu GT sai thì kết luận có đổi không?
 
-Chạy đúng code tính metric của Khang, giữ nguyên τ* và Platt, giả định **mọi nghi vấn đều là GT sai và model đúng** (cận trên, không phải kết quả thật):
+Chạy đúng code tính metric của Khang, giữ nguyên τ* và Platt, giả định **mọi nghi vấn đều là GT sai và model đúng** trong từng kịch bản:
 
 | PILOT (số chính thức) | GT gốc | Top 10% là GT sai | Toàn bộ 5.740 nghi vấn là GT sai |
 | --- | ---: | ---: | ---: |
@@ -43,10 +43,9 @@ Chạy đúng code tính metric của Khang, giữ nguyên τ* và Platt, giả 
 
 Kết luận sơ bộ:
 - **O1 không đổi** trong mọi trường hợp vì điểm rủi ro của policy không dùng GT.
-- **O2 gần như không đổi** (+0,07 đến +0,2 điểm). **O4 tốt lên** tối đa khoảng 1 điểm (kịch bản thực tế hơn) đến 4 điểm (kịch bản cực đoan). Biên an toàn của bước siết τ* (trần 49,93) rộng ra, không hẹp đi.
-- **Lợi thế của C so với đếm box vẫn nhỏ** (dưới 0,6 điểm) dù GT có sai. GT sai không giải thích được việc C chỉ nhỉnh hơn baseline.
-- ECE Platt tăng vì Platt được fit trên CALIB với GT gốc (không sửa CALIB theo quy tắc). Vẫn dưới 0,05.
-- Lưu ý phụ: chạy cùng spot-check 5% (seed 42) trên **EVAL** cho cận trên 50,40, cao hơn trần 49,93. EVAL không phải số chính thức, nhưng cho thấy biên 0,6 điểm trên PILOT rất mỏng.
+- Trên PILOT, nếu chỉ sửa 2.438 nghi vấn thuộc auto-accept, O2 đạt **62,05%**. Nếu chỉ sửa 3.302 nghi vấn thuộc review, O2 đạt **58,30%**. Sửa cả hai nhóm cho **60,29%**, so với **60,09%** trên GT gốc. Sửa ở review thay đổi cả tử số và mẫu số của O2, còn sửa ở auto chỉ thay đổi mẫu số.
+- O4 lần lượt là 45,96 và 43,00 lỗi/100 GT trong hai kịch bản ở bảng. Các chênh lệch O2, O4, ECE và spot-check chỉ mô tả các giả định đã chạy. Độ lớn và chiều thay đổi thực tế cần được đo sau khi người chấm xác nhận GT.
+- Ở ngân sách 40%, mức chênh của C so với đếm box lần lượt là +0,44 và +0,57 điểm trong hai kịch bản.
 
 Chi tiết: `results/gt_audit/sensitivity/sim_top10pct/rescore_report_sim_top10pct.md`, `results/gt_audit/sensitivity/sim_all_suspects/rescore_report_sim_all_suspects.md`.
 

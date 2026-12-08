@@ -15,7 +15,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .common import CLASSES, CLS_ID, DECISIONS, iou, load_cache, read_csv, read_cvat_xml, write_csv, write_cvat_xml
+from .common import CLASSES, CLS_ID, DECISIONS, iou, load_cache, read_csv, read_cvat_xml, sha256_file, write_csv, write_cvat_xml
 
 FINAL_FIELDS = ["sid", "split", "rel_path", "cvat_name", "type", "is_control", "pred_idx", "gt_idx",
                 "model_cls", "gt_cls", "conf", "dec_A", "dec_B", "dec_adj", "final", "status", "fix_box", "fix_cls"]
@@ -39,7 +39,12 @@ def extract(img, orig_gt, man_rows, item):
         if s["label"] == "MODEL" and a.get("sid") in sid_rows:
             dec[a["sid"]] = a.get("quyet_dinh", "chua_cham") or "chua_cham"
         elif s["label"] == "SUA" and a.get("giu", "true").lower() == "true":
-            sua.append(dict(box=s["box"], cls=a.get("lop", "car")))
+            origin = a.get("nguon", "")
+            if origin.startswith("gt_box:"):
+                gi = int(origin.split(":")[1])
+                edits.append(("box", gi, s["box"], CLASSES[orig_gt[gi]["cls"]]))
+            else:
+                sua.append(dict(box=s["box"], cls=a.get("lop", "car")))
         elif s["label"] == "GT" and a.get("gt_idx", "") != "":
             gi = int(a["gt_idx"])
             if a.get("xoa_box", "false").lower() == "true":
@@ -128,7 +133,11 @@ def main(argv=None):
     by_name = defaultdict(list)
     for r in manifest:
         by_name[r["cvat_name"]].append(r)
-    EA, EB, EJ = load_exports(args.a), load_exports(args.b), load_exports(args.adj)
+    EA, EB = load_exports(args.a), load_exports(args.b)
+    adjudications = defaultdict(list)
+    for path in args.adj or []:
+        for name, image in read_cvat_xml(path).items():
+            adjudications[name].append(image)
 
     final, extras, adj_images, pairs = [], [], [], []
     missing = Counter()
@@ -138,9 +147,18 @@ def main(argv=None):
         gt = item["gt"]
         real = [r for r in rows if not r["type"].endswith("_trong")]
         need = rows[0]["annotators"]
-        xa = extract(EA[name], gt, real, item) if name in EA else None
-        xb = extract(EB[name], gt, real, item) if name in EB else None
-        xj = extract(EJ[name], gt, real, item) if name in EJ else None
+        xa = extract(EA[name], gt, real, item) if "A" in need and name in EA else None
+        xb = extract(EB[name], gt, real, item) if "B" in need and name in EB else None
+        adjudicated = {}
+        freeform = None
+        for image in adjudications[name]:
+            result = extract(image, gt, real, item)
+            for sid, decision in result["dec"].items():
+                if decision in DECISIONS[1:]:
+                    adjudicated[sid] = decision, result["fixes"].get(sid)
+            if any(t["label"] == "LOI_KHAC" and t["attrs"].get("da_phan_xu", "").lower() == "true"
+                   for t in image["tags"]):
+                freeform = result
         for who, x in (("A", xa), ("B", xb)):
             if who in need and x is None:
                 missing[who] += 1
@@ -153,16 +171,16 @@ def main(argv=None):
             fb = xb["fixes"].get(sid) if xb else None
             row = {k: r.get(k, "") for k in FINAL_FIELDS}
             row.update(dec_A=da, dec_B=db, dec_adj="")
-            if len(need) == 2 and xa and xb:
-                if da != "chua_cham" and db != "chua_cham":
+            if len(need) == 2:
+                if da in DECISIONS[1:] and db in DECISIONS[1:]:
                     pairs.append((da, db, r["is_control"]))
-                ok = da == db and da != "chua_cham" and (da != "ca_hai_sai" or same_fix(fa, fb))
+                ok = da == db and da in DECISIONS[1:] and (da != "ca_hai_sai" or same_fix(fa, fb))
                 if ok:
                     row.update(final=da, status="dong_y", fix=fa)
                 else:
-                    dj = xj["dec"].get(sid, "chua_cham") if xj else "chua_cham"
-                    if dj != "chua_cham":
-                        row.update(final=dj, status="phan_xu", dec_adj=dj, fix=xj["fixes"].get(sid))
+                    dj, chosen_fix = adjudicated.get(sid, ("chua_cham", None))
+                    if dj in DECISIONS[1:]:
+                        row.update(final=dj, status="phan_xu", dec_adj=dj, fix=chosen_fix)
                     else:
                         row.update(final="", status="cho_phan_xu", fix=None)
                         disputes.append((r, da, db, fa, fb))
@@ -195,16 +213,16 @@ def main(argv=None):
                 extras.append(dict(split=split, rel_path=rp, cvat_name=name, action="them", gt_idx="",
                                    box=json.dumps(x["box"]), cls=x["cls"], status="dong_y", who="AB"))
             cand += [(("them",), x, "A") for x in ua] + [(("them",), x, "B") for x in ub]
-            if xj:  # adjudicator's final word on free-form disputes
-                for k, v in freeform_keys(xj).items():
+            if cand and freeform is not None:
+                for k, v in freeform_keys(freeform).items():
                     extras.append(dict(split=split, rel_path=rp, cvat_name=name, action=k[0], gt_idx=k[1],
                                        box=json.dumps(v["box"]) if v and v.get("box") else "",
                                        cls=v["cls"] if v else "", status="phan_xu", who="ADJ"))
-                for x in xj["adds"]:
+                for x in freeform["adds"]:
                     extras.append(dict(split=split, rel_path=rp, cvat_name=name, action="them", gt_idx="",
                                        box=json.dumps(x["box"]), cls=x["cls"], status="phan_xu", who="ADJ"))
                 cand = []
-        else:
+        elif len(need) == 1:
             x = xa or xb
             if x:
                 for k, v in freeform_keys(x).items():
@@ -227,17 +245,21 @@ def main(argv=None):
                         shapes.append(dict(label="SUA", box=f["box"], attrs=dict(lop=f["cls"], nguon=who, giu="false")))
             for k, v, who in cand:
                 if k[0] == "them" or k[0] == "box":
-                    shapes.append(dict(label="SUA", box=v["box"], attrs=dict(lop=v["cls"], nguon=f"{who}:{k[0]}", giu="false")))
+                    shapes.append(dict(label="SUA", box=v["box"], attrs=dict(lop=v["cls"], nguon=f"gt_box:{k[1]}:{who}" if k[0] == "box" else who, giu="false")))
                 else:
                     notes.append(f"{who} de nghi {k[0]} GT#{k[1]}" + (f" -> {v['cls']}" if k[0] == "lop" else ""))
-            tags = [dict(label="LOI_KHAC", attrs=dict(ghi_chu="; ".join(notes)))] if notes else []
+            tags = [dict(label="LOI_KHAC", attrs=dict(ghi_chu="; ".join(notes), da_phan_xu="false"))] if cand else []
             adj_images.append(dict(name=name, width=1280, height=720, shapes=shapes, tags=tags))
 
     write_csv(out / "decisions_final.csv", final, FINAL_FIELDS)
     write_csv(out / "extras_final.csv", extras, EXTRA_FIELDS)
-    if adj_images and not EJ:
+    if adj_images:
         write_cvat_xml(out / "adjudication" / "annotations.xml", adj_images, task_name=f"gt_audit_{split}_phan_xu")
         (out / "adjudication" / "images.txt").write_text("\n".join(i["name"] for i in adj_images) + "\n")
+
+    else:
+        for filename in ("annotations.xml", "images.txt"):
+            (out / "adjudication" / filename).unlink(missing_ok=True)
 
     # ---- agreement / quality report
     st = Counter(r["status"] for r in final)
@@ -263,7 +285,9 @@ def main(argv=None):
         control_images=len(ctrl_names), control_images_gt_changes=ctrl_changes,
         control_gt_errors_per_image=round(ctrl_changes / len(ctrl_names), 3) if ctrl_names else None,
         suspect_images_extra_changes_per_image=round(sum(e["cvat_name"] in sus_names for e in accepted) / max(1, len(sus_names)), 3),
-        pending_adjudication_images=len(adj_images) if not EJ else 0,
+        pending_adjudication_images=len(adj_images),
+        review_complete=not (missing or adj_images or st["cho_phan_xu"] or st["chua_cham"]),
+        export_sha256={name: sha256_file(out / name) for name in ("decisions_final.csv", "extras_final.csv")},
     )
     (out / "agreement.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     md = [f"# Dong thuan va chat luong cham GT: {split.upper()}", "",
