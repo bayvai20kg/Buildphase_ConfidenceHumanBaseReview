@@ -4,7 +4,7 @@
 
 ---
 
-Chào team, mình làm audit GT cho PILOT theo hướng "máy khoanh vùng, người chốt". Script đã viết và test xong, nằm trong repo: code ở `scripts/gt_audit/`, tài liệu ở `docs/gt_audit/` (đọc `docs/gt_audit/README.md`). Máy đã lọc sẵn: top 10% ảnh nghi vấn PILOT + ảnh đối chứng trộn ngẫu nhiên = **715 ảnh, 1.459 box cần bấm quyết định**, chia làm 3 task. Mô phỏng cho thấy kể cả GT sai nhiều thì O1, O2 gần như không đổi, nên việc này để **đo và báo cáo cho chắc**, không phải để chữa số.
+Làm audit GT cho PILOT theo hướng "máy khoanh vùng, người chốt". Script đã viết và test xong, nằm trong repo: code ở `scripts/gt_audit/`, tài liệu ở `docs/gt_audit/` (đọc `docs/gt_audit/README.md`). Máy đã lọc sẵn: top 10% ảnh nghi vấn PILOT + ảnh đối chứng trộn ngẫu nhiên = **715 ảnh, 1.459 box cần bấm quyết định**, chia làm 3 task. Mô phỏng cho thấy kể cả GT sai nhiều thì O1, O2 gần như không đổi, nên việc này để **đo và báo cáo cho chắc**, không phải để chữa số.
 
 ## Lịch và hạn
 
