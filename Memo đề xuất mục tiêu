@@ -1,6 +1,6 @@
 # Memo đề xuất mục tiêu số (WBS 1.1.3) — bản 3
 
-Gửi: Mentor (Sponsor) · Từ: Chi (điều phối) · Ngày: 07/12/2026 · Cần mentor chốt: O1, O2, O4, C1 và nghĩa của con số 3%
+Gửi: Mentor  Ngày: 07/12/2026 · Cần mentor chốt: O1, O2, O4, C1 và nghĩa của con số 3%
 
 Nguồn số liệu: commit `1366018` (07/12, "unify calibration matching and locked-threshold evaluation"). Mọi số dưới đây đã được tính lại độc lập từ cache trong repo và khớp đến 2 chữ số thập phân. Cách ghép dự đoán với GT: 1–1 tham lam theo confidence giảm dần. Lỗi gồm 4 loại: sai lớp, lệch box (IoU 0,10–0,50), box thừa (FP), vật thể sót (FN).
 
@@ -75,4 +75,4 @@ Vòng siết đã cài trong `5_pilot.ipynb`. Trần sẽ được điền vào 
 - Estimator: thời gian gán tay (`manual_sec`) đang đo trên ảnh trong hàng đợi review rồi nhân cho toàn tập. Ảnh trong hàng đợi đông vật thể hơn, nên % tiết kiệm thời gian có thể bị phóng đại. Cần bấm `manual_sec` trên mẫu ngẫu nhiên toàn tập.
 - KITTI (bổ sung, không tính đạt/trượt): ở 40% review, C bắt 64,64% lỗi trên PILOT-KITTI nhưng kém confidence thô trên EVAL-KITTI (63,98% so với 66,01%). ECE sau Platt tăng lên khoảng 0,33. Cần policy và hiệu chỉnh riêng nếu dùng cho KITTI.
 
-Sau khi mentor trả lời, Chi ghi số chốt vào `docs/decision_log.md` có ngày (WBS 1.1.4).
+Sau khi mentor trả lời, ghi số chốt vào `docs/decision_log.md`
