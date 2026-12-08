@@ -1,0 +1,535 @@
+"""Local BDD100K review workspace. Run from the repository root with python -m review_demo.app."""
+import base64
+import csv
+import io
+import json
+import math
+import os
+import random
+import sqlite3
+import threading
+import uuid
+import zipfile
+from contextlib import asynccontextmanager, closing
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from PIL import Image
+
+from scripts.review_policy import CLASSES, match_predictions, score_image
+from review_demo import cvat_workflow, sample
+from review_demo.cvat import Client, CvatError, settings as cvat_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = Path(__file__).parent / "web"
+STATE = Path(os.environ.get("M29_DEMO_STATE", ROOT / "review_demo" / ".local"))
+CAL = json.loads((ROOT / "results/calib/calibration_summary_platt.json").read_text())
+TAU = CAL["cutoffs_final_from_calib"]["0.4"]["C_platt_5flags"]
+LOCK = threading.Lock()
+
+
+def poll_cvat(stop):
+    while not stop.is_set():
+        with closing(db()) as conn:
+            batches = [row[0] for row in conn.execute("""
+                SELECT DISTINCT g.batch FROM cvat_groups g JOIN cvat_batches b ON b.batch=g.batch
+                WHERE b.url<>'' ORDER BY g.batch""")]
+        for bid in batches:
+            if stop.is_set():
+                return
+            sync_cvat(bid)
+        stop.wait(30)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    initialize()
+    stop = threading.Event()
+    worker = threading.Thread(target=poll_cvat, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+
+
+app = FastAPI(title="M29 Review", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
+
+
+def db():
+    STATE.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(STATE / "review.sqlite", timeout=60)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def schema(conn):
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, name TEXT, source TEXT, rate INTEGER);
+    CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, batch TEXT REFERENCES batches, name TEXT,
+      image BLOB, mime TEXT, w INTEGER, h INTEGER, preds TEXT, gt TEXT, risk REAL, flags TEXT,
+      route TEXT, errors TEXT, labels TEXT, reviewer TEXT, seconds INTEGER, saved TEXT, revision INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS events (task TEXT REFERENCES tasks, revision INTEGER, reviewer TEXT,
+      saved TEXT, seconds INTEGER, changed INTEGER, counts TEXT, labels TEXT, PRIMARY KEY(task, revision));
+    """)
+    cvat_workflow.schema(conn)
+
+
+def insert_batch(conn, bid, name, source, rate, items):
+    conn.execute("INSERT INTO batches VALUES(?,?,?,?)", (bid, name, source, rate))
+    without_gt = []
+    for index, (name, data, mime, w, h, preds, gt) in enumerate(items):
+        policy = score_image(preds, "bdd100k", CAL["platt_T_star"], CAL["platt_b_star"])
+        risk = policy["C_platt_5flags"]
+        tid = f"{bid}-{index}"
+        errors = match_predictions(preds, gt)[0] if gt is not None else None
+        route = "auto"
+        if gt is None:
+            without_gt.append(tid)
+        elif risk >= TAU:
+            route = "review"
+        elif errors["total"]:
+            route = "gt_check"
+        conn.execute("""INSERT INTO tasks(id,batch,name,image,mime,w,h,preds,gt,risk,flags,route,errors)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (tid, bid, name, data, mime, w, h, json.dumps(preds),
+          json.dumps(gt), risk, json.dumps(policy["flags"]), route, json.dumps(errors)))
+    if without_gt:
+        count = math.ceil(len(without_gt) * rate / 100)
+        sample = random.Random(bid).sample(without_gt, count)
+        conn.executemany("UPDATE tasks SET route='spot' WHERE id=?", [(tid,) for tid in sample])
+
+
+def initialize():
+    with closing(db()) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        schema(conn)
+        if not conn.execute("SELECT 1 FROM batches WHERE source='sample'").fetchone():
+            insert_batch(conn, "sample", "DEMO · 20 ảnh mẫu", "sample", 15, sample.items())
+        if conn.execute("SELECT 1 FROM batches WHERE id='pilot'").fetchone():
+            return
+        cache_path = ROOT / "results/pilot/pilot_cache.json"
+        if not cache_path.is_file():
+            return
+        cache = json.loads(cache_path.read_bytes())
+        items = []
+        available = [r for r in cache if r["domain"] == "bdd100k"
+                     and (ROOT / "dataset/pilot" / r["rel_path"]).is_file()]
+        for r in random.Random(42).sample(available, min(48, len(available))):
+            path = ROOT / "dataset/pilot" / r["rel_path"]
+            with Image.open(path) as im:
+                w, h = im.size
+            items.append((path.name, path.read_bytes(), "image/jpeg", w, h, r["preds"], r["gt"]))
+        if items:
+            insert_batch(conn, "pilot", "PILOT · BDD100K", "pilot", 15, items)
+
+
+@app.get("/api/batches")
+def batches():
+    with closing(db()) as conn:
+        config = cvat_settings()
+        return {"batches": [dict(r) for r in conn.execute("""
+                    SELECT b.*, COALESCE(c.url<>'',0) AS cvat, COALESCE(c.url='',0) AS practice FROM batches b
+                    LEFT JOIN cvat_batches c ON c.batch=b.id ORDER BY b.rowid
+                """)], "classes": CLASSES, "tau": TAU,
+                "cvat": {"enabled": config["enabled"], "users": config["users"],
+                         "url": config["url"] if config["enabled"] else None, "org": config["org"]}}
+
+
+def public_task(row):
+    item = dict(row)
+    for key in ("preds", "gt", "flags", "errors", "labels"):
+        if item[key] is not None:
+            item[key] = json.loads(item[key])
+    return item
+
+
+@app.get("/api/batches/{bid}/tasks")
+def tasks(bid: str):
+    with closing(db()) as conn:
+        rows = conn.execute("""SELECT t.id,t.name,t.w,t.h,t.preds,t.gt,t.risk,t.flags,t.route,t.errors,
+                            COALESCE(j.labels,t.labels) AS labels,COALESCE(j.assignee,t.reviewer) AS reviewer,
+                            t.seconds,CASE WHEN j.labels IS NOT NULL THEN j.updated ELSE t.saved END AS saved,
+                            t.revision,j.job_id,j.state AS cvat_state,j.member AS assigned_member
+                            FROM tasks t LEFT JOIN cvat_jobs j ON j.task=t.id
+                            WHERE t.batch=? ORDER BY t.rowid""", (bid,))
+        result = {row["id"]: public_task(row) for row in rows}
+        for r in result.values():
+            r["history"] = []
+        for event in conn.execute("""SELECT e.* FROM events e JOIN tasks t ON t.id=e.task
+                                      WHERE t.batch=? ORDER BY e.revision""", (bid,)):
+            entry = dict(event)
+            entry["counts"] = json.loads(entry["counts"])
+            entry["labels"] = json.loads(entry["labels"])
+            result[entry["task"]]["history"].append(entry)
+        return list(result.values())
+
+
+@app.get("/api/images/{tid}")
+def get_image(tid: str):
+    with closing(db()) as conn:
+        row = conn.execute("SELECT mime,image FROM tasks WHERE id=?", (tid,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Không tìm thấy ảnh")
+    return Response(row["image"], media_type=row["mime"], headers={"Cache-Control": "private, max-age=86400"})
+
+
+def validate_boxes(boxes, w, h, pred=False):
+    if not isinstance(boxes, list) or len(boxes) > 3000:
+        raise ValueError("Danh sách box không hợp lệ")
+    result = []
+    for b in boxes:
+        cls, coords = b["cls"], b["box"]
+        if type(cls) is not int or not 0 <= cls < len(CLASSES) or len(coords) != 4:
+            raise ValueError("Sai lớp hoặc tọa độ box")
+        x, y, X, Y = map(float, coords)
+        if not (0 <= x < X <= w and 0 <= y < Y <= h):
+            raise ValueError("Box nằm ngoài ảnh hoặc có kích thước bằng 0")
+        box = {"cls": cls, "box": [x, y, X, Y]}
+        if pred:
+            confidence = float(b["conf"])
+            if not 0 <= confidence <= 1:
+                raise ValueError("Confidence phải nằm trong [0,1]")
+            box["conf"] = confidence
+        result.append(box)
+    return result
+
+
+@app.put("/api/tasks/{tid}")
+def save(tid: str, body: dict):
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Không tìm thấy ảnh")
+        assignment = conn.execute("SELECT url FROM cvat_batches WHERE batch=?", (row["batch"],)).fetchone()
+        if assignment and assignment["url"]:
+            raise HTTPException(409, "Lô này nhận kết quả review từ CVAT.")
+        try:
+            reviewer = body["reviewer"].strip()
+            seconds, revision = int(body["seconds"]), int(body["revision"])
+            if not reviewer or len(reviewer) > 80 or not 0 <= seconds <= 86400:
+                raise ValueError("Kiểm tra tên người chấm và thời gian")
+            labels = validate_boxes(body["labels"], row["w"], row["h"])
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        saved = datetime.now(timezone.utc).isoformat()
+        if assignment:
+            operations = body.get("operations", {})
+            if not isinstance(operations, dict):
+                raise HTTPException(422, "Số thao tác phải là số nguyên không âm.")
+            counts_ops = {k: operations.get(k, 0) for k in ("added", "updated", "deleted")}
+            if any(type(v) is not int or not 0 <= v <= 10000 for v in counts_ops.values()):
+                raise HTTPException(422, "Số thao tác phải là số nguyên không âm.")
+            try:
+                cvat_workflow.save_sample_review(conn, tid, reviewer, labels, seconds, counts_ops, saved)
+            except CvatError as exc:
+                raise HTTPException(409, str(exc)) from exc
+        cur = conn.execute("""UPDATE tasks SET labels=?,reviewer=?,seconds=?,saved=?,revision=revision+1
+            WHERE id=? AND revision=?""", (json.dumps(labels), reviewer, seconds,
+            saved, tid, revision))
+        if not cur.rowcount:
+            raise HTTPException(409, "Ảnh đã được cập nhật ở cửa sổ khác. Hãy tải lại trang.")
+        preds = json.loads(row["preds"])
+        counts = match_predictions(preds, labels)[0]
+        changed = original_labels({"preds": preds}) != labels
+        conn.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?,?)",
+                     (tid, revision+1, reviewer, saved, seconds, changed, json.dumps(counts), json.dumps(labels)))
+    return {"ok": True}
+
+
+@lru_cache(maxsize=1)
+def detector():
+    weights = Path(os.environ.get("M29_MODEL_WEIGHTS", ROOT / CAL["weights"]))
+    if not weights.is_file():
+        raise HTTPException(422, "Không có checkpoint YOLO. Hãy nạp manifest có preds cho từng ảnh.")
+    try:
+        from ultralytics import YOLO
+    except ImportError as exc:
+        raise HTTPException(422, "Cần cài ultralytics để sinh prelabel từ checkpoint YOLO.") from exc
+    return YOLO(str(weights))
+
+
+def sync_cvat(bid, *, fresh=False):
+    cvat_workflow.sync(db, bid, CLASSES, original_labels, validate_boxes, fresh=fresh)
+
+
+@app.get("/api/batches/{bid}/cvat")
+def cvat_status(bid: str):
+    with closing(db()) as conn:
+        return cvat_workflow.status(conn, bid)
+
+
+@app.post("/api/batches/{bid}/cvat/sync", status_code=202)
+def cvat_sync(bid: str, background: BackgroundTasks):
+    status = cvat_status(bid)
+    if not status or status["practice"]:
+        raise HTTPException(404, "Lô này chưa giao lên CVAT.")
+    background.add_task(sync_cvat, bid)
+    return {"queued": True}
+
+
+@app.post("/api/demo/sample")
+def new_sample(body: dict):
+    rate = body.get("rate", 15)
+    if type(rate) is not int or not 10 <= rate <= 20:
+        raise HTTPException(422, "Chọn tỷ lệ từ 10 đến 20%.")
+    bid = uuid.uuid4().hex
+    with closing(db()) as conn, conn:
+        insert_batch(conn, bid, "DEMO · " + bid[:6] + f" · {rate}%", "sample", rate, sample.items())
+    return {"id": bid}
+
+
+@app.post("/api/cvat/check")
+def check_cvat(body: dict):
+    config = cvat_settings()
+    if not config["enabled"]:
+        raise HTTPException(409, "Chưa cấu hình URL, PAT và ba username CVAT.")
+    try:
+        with Client(config) as client:
+            client.users(config["users"])
+    except CvatError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"users": config["users"]}
+
+
+@app.post("/api/batches/{bid}/dispatch", status_code=202)
+def dispatch_batch(bid: str, body: dict, background: BackgroundTasks):
+    mode = body.get("mode")
+    if mode not in ("practice", "cvat"):
+        raise HTTPException(422, "Chọn chia thử hoặc giao qua CVAT.")
+    config = {"url": "", "org": "", "users": sample.MEMBERS} if mode == "practice" else cvat_settings()
+    if mode == "cvat" and not config["enabled"]:
+        raise HTTPException(409, "Cần cấu hình địa chỉ CVAT, token và ba username trước khi giao job.")
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        batch = conn.execute("SELECT source FROM batches WHERE id=?", (bid,)).fetchone()
+        if not batch:
+            raise HTTPException(404, "Không tìm thấy lô ảnh.")
+        if mode == "practice" and batch["source"] != "sample":
+            raise HTTPException(422, "Chia thử chỉ áp dụng cho lô dữ liệu mẫu.")
+        if conn.execute("SELECT 1 FROM cvat_batches WHERE batch=?", (bid,)).fetchone():
+            raise HTTPException(409, "Lô này đã được chia.")
+        if conn.execute("SELECT 1 FROM tasks WHERE batch=? AND labels IS NOT NULL", (bid,)).fetchone():
+            raise HTTPException(409, "Lô đã có nhãn lưu cục bộ. Tạo lô mới để chia task.")
+        if not conn.execute("SELECT 1 FROM tasks WHERE batch=? AND route<>'auto'", (bid,)).fetchone():
+            raise HTTPException(422, "Lô này không có ảnh trong hàng đợi review.")
+        cvat_workflow.plan(conn, bid, config)
+    if mode == "cvat":
+        background.add_task(sync_cvat, bid)
+    return {"id": bid}
+
+
+@app.post("/api/batches")
+def upload(body: dict, background: BackgroundTasks):
+    try:
+        rows = body["items"]
+        name, source, rate = body["name"].strip(), body["source"], int(body["rate"])
+        config = cvat_settings()
+        send_to_cvat = body.get("review_in") == "cvat"
+        if send_to_cvat and not config["enabled"]:
+            raise ValueError("Cần cấu hình địa chỉ CVAT, token và ba username trước khi giao job.")
+        if not name or len(name) > 80 or source not in ("production","eval","pilot","val","calib") or not 10 <= rate <= 20:
+            raise ValueError("Kiểm tra tên lô, nguồn và tỷ lệ lấy mẫu (10–20%)")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+            raise ValueError("Mỗi lô nhận 1–100 ảnh")
+        items, names, total_bytes = [], set(), 0
+        for r in rows:
+            fname = r["name"]
+            if not fname or Path(fname).name != fname or fname in names or any(c in fname for c in '/\\:'):
+                raise ValueError("Tên ảnh trùng hoặc không hợp lệ")
+            names.add(fname)
+            data = base64.b64decode(r["data"], validate=True)
+            total_bytes += len(data)
+            if len(data) > 12_000_000:
+                raise ValueError("Ảnh vượt 12 MB")
+            if total_bytes > 100_000_000:
+                raise ValueError("Tổng ảnh mỗi lô vượt 100 MB")
+            with Image.open(io.BytesIO(data)) as im:
+                w,h = im.size
+                if im.format not in ("JPEG","PNG") or w*h > 16_000_000 or im.getexif().get(274,1) != 1:
+                    raise ValueError("Dùng JPEG/PNG dưới 16 MP, đã chuẩn hóa chiều ảnh")
+                mime = Image.MIME[im.format]
+                im.load()
+                pred = r.get("preds")
+                if pred is None:
+                    with LOCK:
+                        result = detector().predict(im.convert("RGB"), imgsz=1280, conf=0.10, verbose=False)[0].boxes
+                    pred = [dict(cls=int(c), conf=float(p), box=b) for c,p,b in
+                            zip(result.cls.tolist(), result.conf.tolist(), result.xyxy.tolist())]
+            gt = r.get("gt")
+            items.append((fname,data,mime,w,h,validate_boxes(pred,w,h,True),
+                          None if gt is None else validate_boxes(gt,w,h)))
+        bid = uuid.uuid4().hex
+        with closing(db()) as conn, conn:
+            insert_batch(conn,bid,name,source,rate,items)
+            if send_to_cvat:
+                cvat_workflow.plan(conn, bid, config)
+        if send_to_cvat:
+            background.add_task(sync_cvat, bid)
+        return {"id":bid}
+    except (KeyError, TypeError, ValueError, OSError, AttributeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def original_labels(row):
+    return [{"cls":b["cls"], "box":b["box"]} for b in row["preds"] if b["conf"] >= .25]
+
+
+@app.get("/api/batches/{bid}/export/{kind}")
+def export(bid: str, kind: str):
+    if kind not in ("csv", "json", "reviewed", "candidates"):
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
+    cvat = cvat_status(bid)
+    if cvat and not cvat["practice"] and kind != "csv":
+        try:
+            sync_cvat(bid, fresh=True)
+        except CvatError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    rows = tasks(bid)
+    if not rows:
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
+    if kind == "csv":
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        if cvat:
+            writer.writerow(["image", "route", "job_id", "assignee", "stage", "state", "labels_returned",
+                             "actor", "working_seconds", "boxes_added", "boxes_updated", "boxes_deleted",
+                             "analytics_synced_utc"])
+            synced = {g["member"]: g["events_synced"] for g in cvat["groups"]}
+            for job in cvat["jobs"]:
+                for actor, activity in sorted(job["activity"].items()) or [("", {})]:
+                    ms = activity.get("milliseconds")
+                    writer.writerow(csv_cells([job["name"], job["route"], job["job_id"], job["assignee"],
+                       job["stage"], job["state"], job["returned"], actor, None if ms is None else ms / 1000,
+                       activity.get("added"), activity.get("updated"), activity.get("deleted"), synced[job["member"]]]))
+            return csv_response(output)
+        writer.writerow(["image","route","risk","flags","reviewer","seconds","saved_utc","revision","prelabel_boxes","reviewed_boxes","label_changed","wrong_cls","loc_err","fp_err","fn_err"])
+        for r in rows:
+            for event in r["history"]:
+                cells = [r["name"],r["route"],r["risk"],"|".join(r["flags"]),event["reviewer"],
+                         event["seconds"],event["saved"],event["revision"],len(original_labels(r)),
+                         len(event["labels"]),event["changed"]]
+                cells.extend(event["counts"][key] for key in ("wrong_cls","loc_err","fp_err","fn_err"))
+                writer.writerow(csv_cells(cells))
+        return csv_response(output)
+    if kind == "json":
+        return Response(json.dumps(rows,ensure_ascii=False),media_type="application/json",
+                        headers={"Content-Disposition":"attachment; filename=review-results.json"})
+    with closing(db()) as conn:
+        source = conn.execute("SELECT source FROM batches WHERE id=?", (bid,)).fetchone()[0]
+        if kind == "candidates" and source not in ("production", "sample"):
+            raise HTTPException(422,"Chỉ xuất ứng viên fine-tune từ lô production.")
+        approved = [r for r in rows if r["labels"] is not None]
+        if not approved:
+            raise HTTPException(422,"Cần lưu ít nhất một kết quả review.")
+        protected_names, protected_hashes = set(), set()
+        if kind == "candidates":
+            if source == "sample":
+                protected_hashes.add(visual_hash(sample.scene(0)[0]))
+            else:
+                protected_names, protected_hashes = protected_images()
+        pack = io.BytesIO()
+        included, skipped = [], []
+        selected_hashes = set()
+        with zipfile.ZipFile(pack,"w") as archive:
+            for r in approved:
+                item = conn.execute("SELECT image,mime FROM tasks WHERE id=?", (r["id"],)).fetchone()
+                data = item["image"]
+                if kind == "candidates" and family(r["name"]) in protected_names:
+                    skipped.append(r["name"])
+                    continue
+                if kind == "candidates":
+                    fingerprint = visual_hash(data)
+                    if (any((fingerprint ^ old).bit_count() <= 4 for old in protected_hashes)
+                            or any((fingerprint ^ old).bit_count() <= 4 for old in selected_hashes)):
+                        skipped.append(r["name"])
+                        continue
+                    selected_hashes.add(fingerprint)
+                key = r["id"]
+                extension = ".jpg" if item["mime"] == "image/jpeg" else ".png"
+                archive.writestr("images/"+key+extension,data)
+                lines = []
+                for b in r["labels"]:
+                    x,y,X,Y=b["box"]
+                    lines.append(f"{b['cls']} {(x+X)/(2*r['w']):.8f} {(y+Y)/(2*r['h']):.8f} {(X-x)/r['w']:.8f} {(Y-y)/r['h']:.8f}")
+                archive.writestr("labels/"+key+".txt","\n".join(lines))
+                archive.writestr("original/"+key+".json",json.dumps({"preds":r["preds"], "gt":r["gt"]}))
+                included.append({"id":key,"name":r["name"],"image":"images/"+key+extension,
+                                 "reviewer":r["reviewer"],"job_id":r["job_id"],"revision":r["revision"]})
+            archive.writestr("manifest.json",json.dumps({"source":source,"classes":CLASSES,"purpose":kind,
+                "synthetic":source=="sample", "eligible_for_real_training":source=="production" and kind=="candidates",
+                "included":included,"excluded_by_duplicate_screen":skipped},ensure_ascii=False,indent=2))
+        if kind == "candidates":
+            filename = "sample-finetune-preview.zip" if source == "sample" else "finetune-candidates.zip"
+        else:
+            filename = "reviewed-dataset.zip"
+        return Response(pack.getvalue(),media_type="application/zip",
+                        headers={"Content-Disposition":f"attachment; filename={filename}"})
+
+
+def csv_cells(cells):
+    return ["'"+c if isinstance(c,str) and c.lstrip()[:1] in ("=","+","-","@") else c for c in cells]
+
+
+def csv_response(output):
+    return Response(output.getvalue().encode("utf-8-sig"),media_type="text/csv",
+                    headers={"Content-Disposition":"attachment; filename=review-log.csv"})
+
+
+def family(name):
+    return Path(name).stem.lower().split("-")[0]
+
+
+def visual_hash(data):
+    import numpy as np
+    import cv2
+    with Image.open(io.BytesIO(data)) as im:
+        gray = np.array(im.convert("L").resize((32,32),Image.Resampling.LANCZOS),dtype=np.float32)
+    coeff = cv2.dct(gray)[:8,:8].ravel()
+    return int.from_bytes(np.packbits(coeff > np.median(coeff[1:])).tobytes(),"big")
+
+
+@lru_cache(maxsize=1)
+def protected_images():
+    dataset = Path(os.environ.get("M29_DATASET_DIR", ROOT/"dataset"))
+    paths = list((dataset/"train/val").glob("*.jpg"))
+    if len(paths) != 200:
+        raise HTTPException(409,"Thiếu ảnh validation để kiểm tra trùng.")
+    for split in ("calib","eval","pilot"):
+        folder = dataset/split
+        annotation_path = folder/"annotations_bdd10.json"
+        if not annotation_path.is_file():
+            raise HTTPException(409, f"Thiếu manifest của tập {split} để kiểm tra trùng.")
+        annotations = json.loads(annotation_path.read_bytes())
+        paths.extend(folder/item["rel_path"] for item in annotations)
+    if not all(p.is_file() for p in paths) or len(paths) != 20200:
+        raise HTTPException(409,"Thiếu dữ liệu giữ riêng để kiểm tra trùng.")
+    return {family(p.name) for p in paths}, {visual_hash(p.read_bytes()) for p in paths}
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB/"index.html")
+
+
+@app.get("/guide")
+def guide():
+    return FileResponse(Path(__file__).with_name("README.md"), media_type="text/plain; charset=utf-8")
+
+
+app.mount("/assets",StaticFiles(directory=WEB),name="assets")
+
+if __name__ == "__main__":
+    import argparse
+    import uvicorn
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port",type=int,default=8765)
+    args = parser.parse_args()
+    uvicorn.run(app,host="127.0.0.1",port=args.port)

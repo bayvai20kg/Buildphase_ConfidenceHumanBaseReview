@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>M29 · Review Studio</title><link rel="stylesheet" href="/assets/style.css"></head>
+<body>
+<header><div class="brand"><span class="mark">M</span><strong>M29</strong><span class="brandline"></span>Review Studio</div><nav><button id="workspace" class="active">Không gian review</button><button id="dashboard">Thống kê</button></nav><button id="openImport" class="import">＋ Nạp dữ liệu</button></header>
+<main>
+<div class="heading"><div><p class="eyebrow">CONFIDENCE-BASED HUMAN REVIEW</p><h1 id="title">Kiểm duyệt ảnh</h1></div><label class="dataset">Lô dữ liệu <select id="batches"></select></label></div>
+<div id="notice" role="status" hidden></div>
+<section class="panel dispatch" aria-labelledby="dispatchTitle">
+  <div><h2 id="dispatchTitle">Chia task CVAT</h2><p id="dispatchInfo" class="hint" role="status"></p></div>
+  <div class="dispatch-actions">
+    <a href="https://app.cvat.ai/" target="_blank" rel="noopener noreferrer">Mở CVAT Online</a>
+    <a href="/guide" target="_blank" rel="noopener noreferrer">Cách kết nối</a>
+    <button id="testConnection" hidden>Kiểm tra kết nối</button>
+    <label>Mẫu không GT <select id="sampleRate" aria-label="Tỷ lệ lấy mẫu của lô mới"><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option></select></label>
+    <button id="newSample">Tạo lô mẫu mới</button>
+    <button id="practiceDispatch">Chia thử cho 3 người</button>
+    <button id="liveDispatch" class="primary">Giao job thật trên CVAT</button>
+  </div>
+</section>
+<section id="empty" class="panel empty" hidden><h2>Chưa có lô ảnh</h2><p>Chọn “Nạp dữ liệu” để tạo lô review đầu tiên.</p></section>
+<section id="studio" hidden>
+<aside class="queue panel"><div class="sectionHead"><h2>Hàng đợi</h2><span id="queueCount" class="count"></span></div><select id="routeFilter" aria-label="Lọc hàng đợi"><option value="all">Tất cả ảnh</option><option value="review">Cần review</option><option value="gt_check">Đối chiếu GT</option><option value="spot">Lấy mẫu không GT</option><option value="auto">Tự chấp nhận</option><option value="done">Đã duyệt</option></select><div id="list" class="list"></div></aside>
+<div class="viewer panel"><div class="sectionHead"><div><p class="eyebrow">ẢNH ĐANG XEM</p><h2 id="imageName"></h2></div><span id="routeBadge" class="pill"></span></div>
+<div class="layers"><button data-layer="edit" class="active">Bản review</button><button data-layer="raw">Prelabel gốc</button><button data-layer="gt">GT gốc</button></div>
+<div class="stage"><svg id="canvas" role="img" aria-label="Ảnh và bounding box" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="tools" id="localTools"><button id="addBox">＋ Vẽ box</button><button id="removeBox">Xóa box</button><label>Lớp <select id="classPicker"></select></label></div>
+<p id="hint" class="hint"></p><div id="cvatImage" class="cvat-image" hidden></div>
+<div class="savebar" id="localSave"><label>Người chấm<input id="reviewer" maxlength="80" placeholder="Nhập tên của bạn"></label><button id="save" class="primary">Lưu kết quả ✓</button></div>
+</div>
+<aside class="detail panel"><p class="eyebrow">CHÍNH SÁCH REVIEW</p><h2>Điểm rủi ro</h2><div id="score" class="score"></div><div class="meter"><i id="bar"></i></div><p class="hint" id="threshold"></p><hr><div class="sectionHead"><h2>Cờ trên ảnh</h2><span id="flagCount" class="count"></span></div><div id="flags"></div><hr><h2>Đối chiếu GT</h2><div id="errors"></div></aside>
+</section>
+<section id="stats" hidden>
+<section id="cvatPanel" class="panel cvat-panel" hidden>
+ <div class="sectionHead"><div><h2 id="cvatHeading">Tiến độ CVAT</h2><p id="cvatStatus" class="hint" role="status"></p></div><button id="cvatSync">Đồng bộ CVAT</button></div>
+ <div id="cvatMembers" class="members"></div>
+ <div class="tableScroll"><table><thead><tr><th>Ảnh / Job</th><th>Người được giao</th><th>Trạng thái</th><th>Người thao tác</th><th>Thời gian</th><th>Thêm / sửa / xóa box</th></tr></thead><tbody id="cvatRows"></tbody></table></div>
+</section><div id="metrics" class="metrics"></div><div class="panel log"><div class="sectionHead"><h2>Kết quả và dữ liệu</h2><div><button id="csv">Xuất CSV</button> <button id="json">Xuất nhãn JSON</button> <button id="reviewed">Ảnh và nhãn đã duyệt</button> <button id="candidates">Ứng viên fine-tune</button></div></div><div id="people" class="people"></div><div id="localLog" class="tableScroll"><table><thead><tr><th>Ảnh</th><th>Người chấm</th><th>Luồng</th><th>Thời gian</th><th>Kết quả</th></tr></thead><tbody id="logRows"></tbody></table></div></div></section>
+</main>
+<dialog id="dialog"><form id="importForm"><div class="sectionHead"><h2>Nạp lô ảnh</h2><button type="button" id="closeDialog" aria-label="Đóng">×</button></div><label>Tên lô<input id="batchName" required maxlength="80" placeholder="Ví dụ: Camera ca sáng"></label><div class="formrow"><label>Nguồn<select id="source"><option value="production">Production</option><option value="eval">EVAL</option><option value="pilot">PILOT</option><option value="val">Validation</option><option value="calib">Calibration</option></select></label><label>Mẫu không GT (%)<input id="rate" type="number" min="10" max="20" value="15" required></label></div><label>Ảnh JPEG / PNG<input id="files" type="file" multiple accept="image/png,image/jpeg" required></label><label>Manifest JSON (tùy chọn)<input id="manifest" type="file" accept=".json"></label><p class="hint">Nạp manifest có prelabel và GT theo tên ảnh. Nếu thiếu prelabel, demo cần checkpoint YOLO Stage 3. <a href="/assets/manifest-example.json" download>Tải mẫu JSON</a></p><p class="err" id="importStatus" role="status"></p><button class="primary" id="submitImport">Tạo hàng đợi</button></form></dialog>
+<script src="/assets/app.js" defer></script></body></html>
