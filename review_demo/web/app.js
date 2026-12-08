@@ -7,9 +7,13 @@ const num = (n,k=0) => n.toLocaleString("vi-VN",{minimumFractionDigits:k,maximum
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 let config, batch, rows=[], current, labels=[], layer="edit", picked=-1, drawing=false, drag, dirty=false, stats=false;
 let elapsed=0, started=0, busy=false, cvatSnapshot=null, cvatLoading=false;
+let gtCrossSnapshot=null, gtCrossLoading=false;
+let timingSnapshot=null, timingLoading=false;
+let cvatReviewers=null;
+const selectedReviewers=new Set();
 let operations={added:0,updated:0,deleted:0};
 function pause(){if(started){elapsed+=performance.now()-started;started=0}}
-function resume(){if(current && !batch?.cvat && !stats && !document.hidden && !$("dialog").open && !started)started=performance.now()}
+function resume(){if(current && !batch?.cvat && !batch?.gt_cross && !batch?.timing && !stats && !document.hidden && !document.querySelector("dialog[open]") && !started)started=performance.now()}
 document.addEventListener("visibilitychange",()=>document.hidden?pause():resume());
 function clean(){return !dirty || confirm("Bỏ các thay đổi chưa lưu trên ảnh này?")}
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
@@ -27,11 +31,11 @@ async function init(id){
 }
 async function openBatch(id){
  const data=await api("/api/batches/"+id+"/tasks");
- batch=config.batches.find(b=>b.id===id);rows=data;cvatSnapshot=null;$("batches").value=id;
+ batch=config.batches.find(b=>b.id===id);rows=data;cvatSnapshot=null;gtCrossSnapshot=null;timingSnapshot=null;$("batches").value=id;
  if(batch.practice)cvatSnapshot=await api("/api/batches/"+id+"/cvat");
  $("routeFilter").value="all";
  select(rows.find(r=>["review","gt_check","spot"].includes(r.route)&&original(r).length<=18)||rows[0]);showPage();
- renderStats();if(batch.cvat) refreshCvat()
+ renderStats();if(batch.cvat)refreshCvat();if(batch.gt_cross)refreshGtCross();if(batch.timing)refreshTiming()
 }
 function select(r){pause();current=r;picked=-1;drag=null;elapsed=0;dirty=false;drawing=false;layer="edit";
  operations={added:0,updated:0,deleted:0};
@@ -59,7 +63,7 @@ function render(){
  renderCanvas()
 }
 const ns="http://www.w3.org/2000/svg";
-function canEdit(){return !batch.cvat&&(!batch.practice||Boolean(current.assigned_member))}
+function canEdit(){return !batch.cvat&&!batch.gt_cross&&!batch.timing&&(!batch.practice||Boolean(current.assigned_member))}
 function svg(tag,attrs){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el}
 function renderCanvas(){
  const r=current,c=$("canvas");c.setAttribute("viewBox","0 0 "+r.w+" "+r.h);c.style.aspectRatio=r.w+"/"+r.h;
@@ -130,8 +134,18 @@ function renderStats(){
  $("cvatPanel").hidden=!assigned;
  $("cvatHeading").textContent=batch.practice?"Tiến độ chia thử":"Tiến độ CVAT";
  $("cvatSync").hidden=!batch.cvat;
- $("localLog").hidden=assigned;
- $("people").hidden=assigned;
+ const separateReport=Boolean(batch.gt_cross||batch.timing);
+ $("localLog").hidden=assigned||separateReport;
+ $("people").hidden=assigned||separateReport;
+ $("gtCrossPanel").hidden=!batch.gt_cross;
+ $("timingPanel").hidden=!batch.timing;
+ $("metrics").hidden=separateReport;
+ for(const kind of ["csv","json","reviewed"])$(kind).hidden=separateReport;
+ if(separateReport){
+   $("candidates").hidden=true;
+   if(batch.timing)renderTiming();else renderGtCross();
+   return;
+ }
  $("metrics").replaceChildren(...metrics.map(([t,v])=>{const d=node("div",t,"metric");d.append(node("b",v));return d}));
  if(assigned){renderCvatDashboard();return}
  const events=rows.flatMap(r=>(r.history||[]).map(h=>({...h,name:r.name,route:r.route}))).sort((a,b)=>b.saved.localeCompare(a.saved));
@@ -165,16 +179,18 @@ $("openImport").onclick=()=>{if(busy||!clean())return;pause();$("dialog").showMo
 $("dialog").oncancel=e=>{if($("submitImport").disabled)e.preventDefault()};$("dialog").onclose=resume;
 function data64(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(",")[1]);reader.onerror=()=>reject(Error("Không đọc được ảnh"));reader.readAsDataURL(file)})}
 $("importForm").onsubmit=async e=>{e.preventDefault();const btn=$("submitImport");btn.disabled=true;
- try{const fs=[...$("files").files];if(fs.length>100||fs.reduce((s,f)=>s+f.size,0)>100e6)throw Error("Chọn tối đa 100 ảnh và 100 MB mỗi lô");
+ try{const fs=[...$("files").files];const maxImages=config.max_batch_images??100;
+ if(fs.length>maxImages||fs.reduce((s,f)=>s+f.size,0)>100e6)throw Error("Chọn tối đa "+maxImages+" ảnh và 100 MB mỗi lô");
  const mf=$("manifest").files[0];const data=mf?JSON.parse(await mf.text()):[];
  if(!Array.isArray(data))throw Error("Manifest phải là danh sách các bản ghi theo ảnh");
  const map=new Map(data.map(r=>[r.name,r]));if(map.size!==data.length||data.some(r=>!fs.some(f=>f.name===r.name)))throw Error("Có tên ảnh trùng hoặc không khớp trong manifest");
  $("importStatus").textContent="Đang tạo prelabel và tính điểm rủi ro…";
  const items=[];for(const f of fs)items.push({...map.get(f.name),name:f.name,data:await data64(f)});
  const res=await api("/api/batches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("batchName").value,source:$("source").value,rate:+$("rate").value,items})});
- await init(res.id);switchPage(false);$("dialog").close();$("importForm").reset();$("importStatus").textContent="";notify("Đã tạo lô. Dùng nút Giao job thật trên CVAT để chia hàng đợi.")
+ await init(res.id);switchPage(false);$("dialog").close();$("importForm").reset();$("importStatus").textContent="";notify("Đã tạo lô. Dùng nút Giao job trên CVAT để chia hàng đợi.")
  }catch(err){$("importStatus").textContent=err.message}finally{btn.disabled=false}};
 const stateNames={new:"Chưa bắt đầu", "in progress":"Đang làm", rejected:"Cần làm lại", completed:"Hoàn tất"};
+const stageNames={annotation:"Gán nhãn", validation:"Kiểm tra", acceptance:"Nghiệm thu"};
 function cvatLink(url, text){
  const a=node("a",text,"cvat-link");
  a.href=url;a.target="_blank";a.rel="noopener noreferrer";
@@ -189,7 +205,7 @@ function renderCvatImage(){
    ?node("span",job?"Job mẫu "+job.job_id+" · "+job.member : "Ảnh ngoài hàng đợi review.")
    :job?.url
    ?cvatLink(job.url,"Mở job CVAT · "+(job.assignee||job.member))
-   :node("span",job?"Đang chờ giao job trên CVAT.":"Ảnh ở nhánh tự động."));
+   :node("span",job?"Đang chờ giao trên CVAT.":"Ảnh ở nhánh tự động."));
 }
 function renderCvatDashboard(){
  const snapshot=cvatSnapshot;
@@ -200,23 +216,39 @@ function renderCvatDashboard(){
    return;
  }
  const errors=snapshot.groups.map(g=>g.events_error).filter(Boolean);
+ $("cvatWorkColumn").textContent=snapshot.task_mode?"Job / số ảnh":"Ảnh / Job";
+ for(const head of $("cvatPanel").querySelectorAll("[data-analytics]"))head.hidden=snapshot.lite;
  $("cvatStatus").textContent=snapshot.practice
    ?"Lô mô phỏng. Chọn một ảnh trong bảng để thao tác bằng vai người được giao."
    :snapshot.error||(!snapshot.jobs.length?"Lô này không có ảnh cần giao.":[
    snapshot.synced ? "Lần đồng bộ: "+new Date(snapshot.synced).toLocaleTimeString("vi-VN") : "Đang chuẩn bị job.",
-   errors.length ? errors[0] : "Thời gian và thao tác theo sự kiện CVAT, có thể cập nhật trễ."
+   snapshot.lite ? "Thời lượng và số thao tác cần CVAT Analytics."
+     : errors[0]||(snapshot.task_mode?"Thời gian và thao tác được tổng hợp cho cả job.":"Thời gian và thao tác theo sự kiện CVAT, có thể cập nhật trễ.")
  ].join(" "));
- const members=snapshot.practice?snapshot.groups.map(g=>g.member):config.cvat.users;
- const people=new Map(members.map(name=>[name,{assigned:0,done:0,ms:null,edits:0,logged:false}]));
+ const people=new Map(snapshot.groups.map(g=>[g.member,{assigned:0,done:0,working:0,ms:null,edits:0,logged:false}]));
  const person=name=>{
-   if(!people.has(name))people.set(name,{assigned:0,done:0,ms:null,edits:0,logged:false});
+   if(!people.has(name))people.set(name,{assigned:0,done:0,working:0,ms:null,edits:0,logged:false});
    return people.get(name);
  };
  const entries=[];
- for(const job of snapshot.jobs){
-   const assigned=person(job.assignee||job.member);
-   assigned.assigned++;assigned.done+=job.returned?1:0;
-   const actors=Object.entries(job.activity);
+ const work=snapshot.task_mode?snapshot.groups.map(group=>{
+   const images=snapshot.jobs.filter(job=>job.member===group.member);
+   const first=images[0];
+   return {...first,
+     name:(first.job_id?"Job #"+first.job_id:"Chờ tạo job")+" · "+images.length+" ảnh",
+     imageCount:images.length,
+     returnedCount:images.filter(job=>job.returned).length,
+     activity:images.find(job=>Object.keys(job.activity).length)?.activity||{}};
+ }):snapshot.jobs;
+ for(const job of work){
+   const assignee=job.assignee||(job.updated?null:job.member);
+   if(assignee){
+     const assigned=person(assignee);
+     assigned.assigned+=job.imageCount??1;
+     assigned.done+=job.returnedCount??(job.returned?1:0);
+     assigned.working+=job.state==="in progress"?1:0;
+   }
+   const actors=snapshot.lite?[]:Object.entries(job.activity);
    for(const [name,a] of actors){
      const p=person(name);
      if(a.milliseconds!==null)p.ms=(p.ms||0)+a.milliseconds;
@@ -230,9 +262,12 @@ function renderCvatDashboard(){
        image.append(button);
      }else image.append(job.url?cvatLink(job.url,job.name):node("span",job.name));
      tr.append(image);
-     const values=[job.assignee||job.member,stateNames[job.state]||(job.job_id?"Chờ đồng bộ":"Chờ giao"),actor||"—",
+     const state=stateNames[job.state]||(job.job_id?"Chờ đồng bộ":"Chờ giao");
+     const updated=job.updated?new Date(job.updated).toLocaleString("vi-VN"):"—";
+     const values=[assignee||"Chưa gán",[stageNames[job.stage],state].filter(Boolean).join(" · "),updated];
+     if(!snapshot.lite)values.push(actor||"—",
        a?.milliseconds!=null?num(a.milliseconds/1000,1)+" giây":"—",
-       a?[a.added,a.updated,a.deleted].join(" / "):"—"];
+       a?[a.added,a.updated,a.deleted].join(" / "):"—");
      values.forEach(v=>tr.append(node("td",v)));
      entries.push(tr);
    }
@@ -242,7 +277,8 @@ function renderCvatDashboard(){
    const card=node("article",null,"member-card");
    const progress=node("progress");progress.max=Math.max(1,p.assigned);progress.value=p.done;
    progress.setAttribute("aria-label","Tiến độ "+name);
-   card.append(node("b",name),node("span",p.done+"/"+p.assigned+" ảnh đã duyệt"),progress,
+   card.append(node("b",name),node("span",p.done+"/"+p.assigned+" ảnh đã nhận nhãn"),progress);
+   card.append(snapshot.lite?node("small",p.working+" job đang làm"):
      node("small",(p.ms==null?"Chưa có thời gian":num(p.ms/1000,1)+" giây")+" · "+(p.logged?p.edits+" box thao tác":"Chưa có thao tác")));
    return card;
  }));
@@ -269,21 +305,154 @@ async function refreshCvat(force=false){
  finally{cvatLoading=false}
 }
 $("cvatSync").onclick=()=>refreshCvat(true);
-setInterval(()=>{if(!document.hidden)refreshCvat()},5000);
 const post=(url,body={})=>api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+function renderGtCross(){
+ $("gtCrossReport").href="/api/batches/"+batch.id+"/gt-cross/export";
+ const snapshot=gtCrossSnapshot;
+ $("gtAdjudicate").hidden=!snapshot||Boolean(snapshot.adjudicator)||!snapshot.counts.disagree;
+ $("gtAdjudicate").disabled=busy||Boolean(snapshot?.counts.pending);
+ if(!snapshot){
+   $("gtCrossSummary").textContent="Đang tải kết quả A/B…";
+   $("gtCrossReviewers").replaceChildren();
+   $("gtCrossRows").replaceChildren();
+   return;
+ }
+ const {agree,disagree,pending}=snapshot.counts;
+ $("gtCrossSummary").textContent=agree+" ảnh đồng thuận · "+disagree+" ảnh cần phân xử · "+pending+
+   " ảnh chờ đủ hai lượt. Ngưỡng IoU "+num(snapshot.iou,2)+".";
+ const participants=[...snapshot.reviewers];
+ if(snapshot.adjudicator)participants.push(snapshot.adjudicator);
+ $("gtCrossReviewers").replaceChildren(...participants.map(r=>{
+   const card=node("article",null,"member-card");
+   const title=(r.side==="C"?"Phân xử":"Lượt "+r.side)+" · "+r.reviewer;
+   card.append(r.job_url?cvatLink(r.job_url,title):node("b",title),
+     node("span",r.returned+"/"+r.images+" ảnh đã nhận nhãn"),
+     node("small",r.error||stateNames[r.state]||"Chờ giao"));
+   return card;
+ }));
+ const states={pending:"Chờ đủ A và B",agree:"Đồng thuận",disagree:"Cần phân xử"};
+ const adjudicationStates={pending:"Đã giao phân xử",completed:"Đã phân xử",review_changed:"A/B đã đổi sau khi giao"};
+ $("gtCrossRows").replaceChildren(...snapshot.images.map(image=>{
+   const tr=node("tr");
+   [image.name,image.boxes_a??"—",image.boxes_b??"—",states[image.status],adjudicationStates[image.adjudication]||"—"]
+     .forEach(value=>tr.append(node("td",value)));
+   return tr;
+ }));
+}
+async function refreshGtCross(force=false){
+ if(!batch?.gt_cross||gtCrossLoading)return;
+ const id=batch.id;
+ const endpoint="/api/batches/"+id+"/gt-cross";
+ gtCrossLoading=true;
+ try{
+   if(force)await post(endpoint+"/sync");
+   const snapshot=await api(endpoint);
+   if(batch.id!==id)return;
+   gtCrossSnapshot=snapshot;
+   renderGtCross();
+ }catch(e){if(batch.id===id)$("gtCrossSummary").textContent=e.message}
+ finally{gtCrossLoading=false}
+}
+$("gtCrossSync").onclick=()=>refreshGtCross(true);
+const timingNames={manual:"Gán nhãn từ đầu",review:"Review prelabel"};
+function renderTiming(){
+ $("timingReport").href="/api/batches/"+batch.id+"/timing/export";
+ if(!timingSnapshot){
+   $("timingSummary").textContent="Đang tải các job đo thời gian…";
+   $("timingTotals").replaceChildren();$("timingRows").replaceChildren();
+   return;
+ }
+ const snapshot=timingSnapshot;
+ const rate=snapshot.time_saved_pct;
+ $("timingSummary").textContent=rate==null
+   ?"Thời gian lấy từ CVAT Analytics. Chờ đủ "+snapshot.sessions.length+" job hoàn tất và có số liệu để so sánh."
+   :rate>=0?"Review giảm "+num(rate,1)+"% thời gian so với gán nhãn từ đầu."
+   :"Review tốn thêm "+num(-rate,1)+"% thời gian so với gán nhãn từ đầu.";
+ $("timingTotals").replaceChildren(...Object.entries(snapshot.totals).map(([method,total])=>{
+   const card=node("article",null,"member-card");
+   card.append(node("b",timingNames[method]),node("span",total.completed+"/"+total.images+" ảnh hoàn tất"),
+     node("small",total.seconds_per_image==null?"Chờ số liệu":num(total.seconds_per_image,2)+" giây / ảnh"));
+   return card;
+ }));
+ $("timingRows").replaceChildren(...snapshot.sessions.map(s=>{
+   const tr=node("tr"), work=node("td");
+   work.append(s.job_url?cvatLink(s.job_url,timingNames[s.method]):node("span",timingNames[s.method]));
+   if(s.error)work.append(node("p",s.error,"err"));
+   tr.append(work);
+   [s.reviewer,s.subset,s.completed+"/"+s.images,
+    s.seconds==null?"—":num(s.seconds,1)+" giây",
+    s.seconds_per_image==null?"—":num(s.seconds_per_image,2)]
+     .forEach(value=>tr.append(node("td",value)));
+   return tr;
+ }));
+}
+async function refreshTiming(force=false){
+ if(!batch?.timing||timingLoading)return;
+ const id=batch.id, endpoint="/api/batches/"+id+"/timing";
+ timingLoading=true;
+ try{
+   if(force)await post(endpoint+"/sync");
+   const snapshot=await api(endpoint);
+   if(batch.id!==id)return;
+   timingSnapshot=snapshot;renderTiming();
+ }catch(e){if(batch.id===id)$("timingSummary").textContent=e.message}
+ finally{timingLoading=false}
+}
+$("timingSync").onclick=()=>refreshTiming(true);
+$("gtAdjudicate").onclick=async()=>{
+ const snapshot=gtCrossSnapshot;
+ if(busy||!snapshot||snapshot.adjudicator||snapshot.counts.pending)return;
+ busy=true;renderGtCross();
+ try{
+   const {reviewers}=await api("/api/cvat/gt-reviewers");
+   const assigned=new Set(snapshot.reviewers.map(side=>side.reviewer));
+   const eligible=reviewers.filter(name=>!assigned.has(name));
+   if(!eligible.length)throw Error("Cần một Worker khác với người chấm A và B.");
+   $("gtAdjudicator").replaceChildren(new Option("Chọn người phân xử",""),...eligible.map(name=>new Option(name,name)));
+   $("gtAdjudicateCount").textContent="Giao "+snapshot.counts.disagree+" ảnh bất đồng vào một job riêng.";
+   $("gtAdjudicateStatus").textContent="";
+   $("gtAdjudicateDialog").showModal();
+ }catch(e){notify(e.message)}
+ finally{busy=false;renderGtCross()}
+};
+$("gtAdjudicateForm").onsubmit=async e=>{
+ e.preventDefault();
+ if(busy)return;
+ const id=batch.id;
+ busy=true;$("gtAdjudicateSubmit").disabled=true;
+ try{
+   await post("/api/batches/"+id+"/gt-cross/adjudicate",{reviewer:$("gtAdjudicator").value});
+   $("gtAdjudicateDialog").close();
+   notify("Đã xếp hàng tạo job phân xử.");
+   await refreshGtCross();
+ }catch(e){$("gtAdjudicateStatus").textContent=e.message}
+ finally{busy=false;$("gtAdjudicateSubmit").disabled=false;renderGtCross()}
+};
+setInterval(()=>{if(!document.hidden){refreshCvat();refreshGtCross();refreshTiming()}},5000);
+const gtCount=()=>rows.filter(r=>r.gt!==null).length;
 function renderDispatch(){
  const pending=rows.filter(r=>r.route!=="auto").length;
- const unassigned=Boolean(batch&&!batch.cvat&&!batch.practice);
+ const unassigned=Boolean(batch&&!batch.cvat&&!batch.practice&&!batch.gt_cross&&!batch.timing);
  $("practiceDispatch").hidden=batch?.source!=="sample";
  $("practiceDispatch").disabled=busy||!unassigned||!pending;
- $("liveDispatch").disabled=busy||!unassigned||!pending||!config.cvat.enabled;
+ $("liveDispatch").disabled=busy||!unassigned||!pending||!config.cvat.enabled
+   ||(config.cvat.lite&&!selectedReviewers.size);
+ $("gtCrossDispatch").hidden=!batch||!config.cvat.gt_cross_available;
+ $("gtCrossDispatch").disabled=busy||!unassigned||!gtCount()||rows.some(r=>r.labels!==null);
+ $("timingDispatch").hidden=!batch||!config.cvat.timing_available;
+ $("timingDispatch").disabled=busy||!unassigned||rows.length<2||rows.some(r=>r.labels!==null);
  $("testConnection").hidden=!config.cvat.enabled;
+ $("testConnection").textContent=config.cvat.lite?"Tải thành viên CVAT":"Kiểm tra kết nối";
+ $("cvatReviewerPicker").hidden=!config.cvat.lite||!unassigned||!cvatReviewers?.length;
+ $("openCvat").href=config.cvat.url||"https://app.cvat.ai/";
+ $("openCvat").textContent=config.cvat.lite?"Mở CVAT Local":"Mở CVAT";
  $("newSample").disabled=busy;
  const connection=config.cvat.enabled
-   ? "CVAT: "+config.cvat.url+(config.cvat.org?" · "+config.cvat.org:"")
+   ? "CVAT: "+config.cvat.url+(config.cvat.org?" · "+config.cvat.org:"")+
+     (unassigned&&config.cvat.lite&&cvatReviewers===null?" · Tải thành viên trước khi giao job.":"")
    : "CVAT thật chưa cấu hình. Có thể chia thử bằng lô mẫu.";
  $("dispatchInfo").textContent=(batch?pending+" / "+rows.length+" ảnh trong hàng đợi · ":"")
-   +(batch?.practice?"Đã chia thử · ":batch?.cvat?"Đã gửi yêu cầu giao · ":"")+connection;
+   +(batch?.practice?"Đã chia thử · ":batch?.cvat?"Đã gửi yêu cầu giao · ":batch?.gt_cross?"Đã chia GT chéo A/B · ":batch?.timing?"Đã giao lượt đo thời gian · ":"")+connection;
 }
 async function changeAssignment(action,id){
  if(busy||!clean())return;
@@ -305,14 +474,130 @@ $("liveDispatch").onclick=()=>{
  if(dirty){notify("Lưu hoặc bỏ thay đổi trước khi giao job.");return}
  const count=rows.filter(r=>r.route!=="auto").length;
  const destination=config.cvat.org?config.cvat.url+" · "+config.cvat.org:config.cvat.url;
- if(!confirm("Gửi "+count+" ảnh và prelabel đến "+destination+" để tạo và giao job?"))return;
+ const reviewers=config.cvat.lite?[...selectedReviewers]:config.cvat.users;
+ if(!confirm("Gửi "+count+" ảnh và prelabel đến "+destination+" để giao cho "+reviewers.join(", ")+"?"))return;
  const id=batch.id;
- return changeAssignment(()=>post("/api/batches/"+id+"/dispatch",{mode:"cvat"}),id);
+ return changeAssignment(()=>post("/api/batches/"+id+"/dispatch",{mode:"cvat",reviewers}),id);
+};
+$("gtCrossDispatch").onclick=async()=>{
+ if(busy||!clean())return;
+ const id=batch.id;
+ busy=true;renderDispatch();
+ try{
+   const {reviewers}=await api("/api/cvat/gt-reviewers");
+   if(reviewers.length<2)throw Error("Organization cần ít nhất hai Worker đang hoạt động.");
+   if(batch.id!==id)return;
+   for(const input of ["gtReviewerA","gtReviewerB"]){
+     $(input).replaceChildren(...reviewers.map(name=>new Option(name,name)));
+   }
+   $("gtReviewerB").selectedIndex=1;
+   $("gtCrossFormStatus").textContent="";
+   $("gtCrossCount").textContent=gtCount()+" ảnh có GT sẽ được giao cho cả hai người, mỗi người trong một job riêng.";
+   pause();$("gtCrossDialog").showModal();
+ }catch(e){notify(e.message)}
+ finally{busy=false;renderDispatch()}
+};
+$("timingDispatch").onclick=async()=>{
+ if(busy||!clean())return;
+ const id=batch.id;
+ busy=true;renderDispatch();
+ try{
+   const {reviewers}=await api("/api/cvat/gt-reviewers");
+   if(reviewers.length<2)throw Error("Organization cần ít nhất hai Worker đang hoạt động.");
+   if(batch.id!==id)return;
+   for(const input of ["timingReviewerA","timingReviewerB"]){
+     $(input).replaceChildren(...reviewers.map(name=>new Option(name,name)));
+   }
+   $("timingReviewerB").selectedIndex=1;
+   $("timingReviewerC").replaceChildren(new Option("Không chọn người thứ ba",""),
+     ...reviewers.map(name=>new Option(name,name)));
+   $("timingReviewerCLabel").hidden=reviewers.length<3;
+   if(reviewers.length>=3&&rows.length>=3)$("timingReviewerC").value=reviewers[2];
+   $("timingFormStatus").textContent="";
+   renderTimingPlan();
+   pause();$("timingDialog").showModal();
+ }catch(e){notify(e.message)}
+ finally{busy=false;renderDispatch()}
+};
+function timingReviewers(){
+ return [$("timingReviewerA").value,$("timingReviewerB").value,$("timingReviewerC").value].filter(Boolean);
+}
+function renderTimingPlan(){
+ const groups=timingReviewers().length;
+ $("timingCount").textContent=rows.length+" ảnh được chia thành "+groups+" nhóm, mỗi ảnh xuất hiện đúng một lần ở mỗi phương pháp.";
+ $("timingOrder").textContent=groups===3
+   ?"A gán từ đầu nhóm 1, review nhóm 3. B gán từ đầu nhóm 2, review nhóm 1. C gán từ đầu nhóm 3, review nhóm 2. Mỗi người làm nhóm có số nhỏ hơn trước."
+   :"A gán từ đầu nhóm 1 và review nhóm 2. B làm ngược lại. Cả hai bắt đầu với nhóm 1.";
+ $("timingSubmit").textContent="Giao "+(2*groups)+" job trên CVAT";
+}
+$("timingReviewerC").onchange=renderTimingPlan;
+$("timingForm").onsubmit=async e=>{
+ e.preventDefault();
+ if(busy)return;
+ const id=batch.id;
+ const reviewers=timingReviewers();
+ if(new Set(reviewers).size!==reviewers.length){
+   $("timingFormStatus").textContent="Chọn Worker khác nhau cho từng lượt.";
+   return;
+ }
+ if(rows.length<reviewers.length){
+   $("timingFormStatus").textContent="Cần ít nhất "+reviewers.length+" ảnh cho số người đã chọn.";
+   return;
+ }
+ busy=true;$("timingSubmit").disabled=true;
+ try{
+   await post("/api/batches/"+id+"/timing",{reviewers});
+   $("timingDialog").close();
+   await init(id);
+   notify("Đã xếp hàng tạo "+(2*reviewers.length)+" job để đo thời gian.");
+ }catch(e){$("timingFormStatus").textContent=e.message;return}
+ finally{busy=false;$("timingSubmit").disabled=false;renderDispatch()}
+ switchPage(true);
+};
+for(const prefix of ["gtCross","gtAdjudicate","timing"]){
+ const dialog=$(prefix+"Dialog");
+ $(prefix+"Close").onclick=()=>{if(!busy)dialog.close()};
+ dialog.oncancel=e=>{if(busy)e.preventDefault()};
+ dialog.onclose=resume;
+}
+$("gtCrossForm").onsubmit=async e=>{
+ e.preventDefault();
+ if(busy)return;
+ const reviewers=[$("gtReviewerA").value,$("gtReviewerB").value];
+ if(reviewers[0]===reviewers[1]){
+   $("gtCrossFormStatus").textContent="Chọn hai Worker khác nhau.";
+   return;
+ }
+ const id=batch.id;
+ busy=true;$("gtCrossSubmit").disabled=true;
+ try{
+   await post("/api/batches/"+id+"/gt-cross",{reviewers});
+   $("gtCrossDialog").close();
+   await init(id);
+   notify("Đã xếp hàng tạo hai job GT chéo.");
+ }catch(e){$("gtCrossFormStatus").textContent=e.message;return}
+ finally{busy=false;$("gtCrossSubmit").disabled=false;renderDispatch()}
+ switchPage(true);
 };
 $("testConnection").onclick=async()=>{
  try{
    const result=await post("/api/cvat/check");
-   notify("Đã tìm thấy "+result.users.join(", ")+" trên CVAT.");
+   if(config.cvat.lite){
+     if(cvatReviewers===null)result.users.forEach(name=>selectedReviewers.add(name));
+     cvatReviewers=result.users;
+     for(const name of selectedReviewers)if(!cvatReviewers.includes(name))selectedReviewers.delete(name);
+     $("cvatReviewers").replaceChildren(...cvatReviewers.map(name=>{
+       const label=node("label",null,"cvat-reviewer");
+       const box=node("input");box.type="checkbox";box.checked=selectedReviewers.has(name);
+       box.onchange=()=>{
+         if(box.checked)selectedReviewers.add(name);else selectedReviewers.delete(name);
+         renderDispatch();
+       };
+       label.append(box,node("span",name));return label;
+     }));
+     renderDispatch();
+   }
+   notify(result.users.length?"Đã tìm thấy "+result.users.join(", ")+" trên CVAT.":"Organization chưa có Worker đang hoạt động.");
  }catch(e){notify(e.message)}
 };
 init().catch(e=>notify(e.message));

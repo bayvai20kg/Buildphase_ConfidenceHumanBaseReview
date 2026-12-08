@@ -22,12 +22,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from PIL import Image
 
 from scripts.review_policy import CLASSES, match_predictions, score_image
-from review_demo import cvat_workflow, sample
+from review_demo import cvat_workflow, gt_cross, sample, timing_study
 from review_demo.cvat import Client, CvatError, settings as cvat_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).parent / "web"
 STATE = Path(os.environ.get("M29_DEMO_STATE", ROOT / "review_demo" / ".local"))
+MAX_BATCH_IMAGES = 150
 CAL = json.loads((ROOT / "results/calib/calibration_summary_platt.json").read_text())
 TAU = CAL["cutoffs_final_from_calib"]["0.4"]["C_platt_5flags"]
 LOCK = threading.Lock()
@@ -80,6 +81,8 @@ def schema(conn):
       saved TEXT, seconds INTEGER, changed INTEGER, counts TEXT, labels TEXT, PRIMARY KEY(task, revision));
     """)
     cvat_workflow.schema(conn)
+    gt_cross.schema(conn)
+    timing_study.schema(conn)
 
 
 def insert_batch(conn, bid, name, source, rate, items):
@@ -112,7 +115,7 @@ def initialize():
         schema(conn)
         if not conn.execute("SELECT 1 FROM batches WHERE source='sample'").fetchone():
             insert_batch(conn, "sample", "DEMO · 20 ảnh mẫu", "sample", 15, sample.items())
-        if conn.execute("SELECT 1 FROM batches WHERE id='pilot'").fetchone():
+        if conn.execute("SELECT 1 FROM batches WHERE id='pilot' OR id LIKE 'pilot-gt-715-%'").fetchone():
             return
         cache_path = ROOT / "results/pilot/pilot_cache.json"
         if not cache_path.is_file():
@@ -135,11 +138,21 @@ def batches():
     with closing(db()) as conn:
         config = cvat_settings()
         return {"batches": [dict(r) for r in conn.execute("""
-                    SELECT b.*, COALESCE(c.url<>'',0) AS cvat, COALESCE(c.url='',0) AS practice FROM batches b
-                    LEFT JOIN cvat_batches c ON c.batch=b.id ORDER BY b.rowid
-                """)], "classes": CLASSES, "tau": TAU,
+                    SELECT b.*, COALESCE(c.url<>'',0) AS cvat, COALESCE(c.url='',0) AS practice,
+                           (g.parent IS NOT NULL) AS gt_cross,
+                           EXISTS(SELECT 1 FROM timing_sessions m WHERE m.parent=b.id) AS timing
+                    FROM batches b LEFT JOIN cvat_batches c ON c.batch=b.id
+                    LEFT JOIN gt_cross_runs g ON g.parent=b.id
+                    WHERE NOT EXISTS (SELECT 1 FROM gt_cross_runs x WHERE b.id IN (x.batch_a,x.batch_b))
+                      AND NOT EXISTS (SELECT 1 FROM gt_cross_adjudications x WHERE x.batch=b.id)
+                      AND NOT EXISTS (SELECT 1 FROM timing_sessions m WHERE m.batch=b.id)
+                    ORDER BY b.rowid
+                """)], "classes": CLASSES, "tau": TAU, "max_batch_images": MAX_BATCH_IMAGES,
                 "cvat": {"enabled": config["enabled"], "users": config["users"],
-                         "url": config["url"] if config["enabled"] else None, "org": config["org"]}}
+                         "url": config["url"] if config["enabled"] else None, "org": config["org"],
+                         "link_url": config["link_url"] if config["enabled"] else None, "lite": config["lite"],
+                         "gt_cross_available": bool(config["enabled"] and config["org"]),
+                         "timing_available": bool(config["enabled"] and config["org"] and not config["lite"])}}
 
 
 def public_task(row):
@@ -209,6 +222,10 @@ def save(tid: str, body: dict):
         if not row:
             raise HTTPException(404, "Không tìm thấy ảnh")
         assignment = conn.execute("SELECT url FROM cvat_batches WHERE batch=?", (row["batch"],)).fetchone()
+        if conn.execute("SELECT 1 FROM gt_cross_runs WHERE parent=?", (row["batch"],)).fetchone():
+            raise HTTPException(409, "Lô này đang kiểm tra GT chéo trên CVAT.")
+        if conn.execute("SELECT 1 FROM timing_sessions WHERE parent=?", (row["batch"],)).fetchone():
+            raise HTTPException(409, "Lô này đang được đo thời gian trên CVAT.")
         if assignment and assignment["url"]:
             raise HTTPException(409, "Lô này nhận kết quả review từ CVAT.")
         try:
@@ -287,16 +304,191 @@ def new_sample(body: dict):
 
 
 @app.post("/api/cvat/check")
-def check_cvat(body: dict):
+def check_cvat():
     config = cvat_settings()
     if not config["enabled"]:
-        raise HTTPException(409, "Chưa cấu hình URL, PAT và ba username CVAT.")
+        raise HTTPException(409, "Thiếu cấu hình hoặc Personal Access Token của CVAT.")
     try:
         with Client(config) as client:
+            if config["lite"]:
+                return {"users": client.reviewers()}
             client.users(config["users"])
-    except CvatError as exc:
+    except (CvatError, KeyError, TypeError) as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"users": config["users"]}
+
+
+def dispatch_settings(reviewers):
+    config = cvat_settings()
+    if not config["enabled"]:
+        raise HTTPException(409, "Thiếu cấu hình hoặc Personal Access Token của CVAT.")
+    if not config["lite"]:
+        return config
+    if reviewers is not None and (not isinstance(reviewers, list)
+                                  or not all(isinstance(name, str) for name in reviewers)):
+        raise HTTPException(422, "Danh sách người review không hợp lệ.")
+    available = check_cvat()["users"]
+    selected = available if reviewers is None else list(dict.fromkeys(reviewers))
+    if not selected or not set(selected).issubset(available):
+        raise HTTPException(422, "Chọn ít nhất một Worker đang hoạt động trong Organization CVAT.")
+    return {**config, "users": selected}
+
+
+def gt_worker_names(config):
+    if not config["enabled"] or not config["org"]:
+        raise HTTPException(409, "Cấu hình CVAT và Organization trước khi giao việc.")
+    try:
+        with Client(config) as client:
+            return client.reviewers()
+    except (CvatError, KeyError, TypeError) as exc:
+        raise HTTPException(409, "Không tải được danh sách Worker của Organization CVAT.") from exc
+
+
+@app.get("/api/cvat/gt-reviewers")
+def gt_reviewers():
+    return {"reviewers": gt_worker_names(cvat_settings())}
+
+
+@app.post("/api/batches/{bid}/timing", status_code=202)
+def create_timing(bid: str, body: dict, background: BackgroundTasks):
+    config = cvat_settings()
+    if config["lite"]:
+        raise HTTPException(409, "Đo thời gian cần CVAT Analytics. Chạy demo kết nối máy host có Analytics.")
+    reviewers = body.get("reviewers")
+    if (not isinstance(reviewers, list) or len(reviewers) not in (2, 3)
+            or not all(isinstance(name, str) and name for name in reviewers)
+            or len(set(reviewers)) != len(reviewers)):
+        raise HTTPException(422, "Chọn hai hoặc ba Worker khác nhau để đo thời gian.")
+    if not set(reviewers).issubset(gt_worker_names(config)):
+        raise HTTPException(422, "Người được chọn phải là Worker đang hoạt động trong Organization.")
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        batch = conn.execute("SELECT * FROM batches WHERE id=?", (bid,)).fetchone()
+        if not batch:
+            raise HTTPException(404, "Không tìm thấy lô ảnh.")
+        if (conn.execute("SELECT 1 FROM timing_sessions WHERE parent=? OR batch=?", (bid, bid)).fetchone()
+                or conn.execute("SELECT 1 FROM cvat_batches WHERE batch=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM gt_cross_runs WHERE parent=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM tasks WHERE batch=? AND labels IS NOT NULL", (bid,)).fetchone()):
+            raise HTTPException(409, "Dùng lô chưa giao và chưa review để bắt đầu đo thời gian.")
+        try:
+            children = timing_study.plan(conn, bid, batch, config, reviewers)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    for child in children:
+        background.add_task(sync_cvat, child)
+    return {"id": bid}
+
+
+@app.get("/api/batches/{bid}/timing")
+def timing_status(bid: str):
+    with closing(db()) as conn:
+        result = timing_study.status(conn, bid)
+    if not result:
+        raise HTTPException(404, "Lô chưa được giao để đo thời gian.")
+    return result
+
+
+@app.post("/api/batches/{bid}/timing/sync", status_code=202)
+def sync_timing(bid: str, background: BackgroundTasks):
+    with closing(db()) as conn:
+        children = conn.execute("SELECT batch FROM timing_sessions WHERE parent=?", (bid,)).fetchall()
+    if not children:
+        raise HTTPException(404, "Lô chưa được giao để đo thời gian.")
+    for child in children:
+        background.add_task(sync_cvat, child["batch"])
+    return {"queued": True}
+
+
+@app.get("/api/batches/{bid}/timing/export")
+def export_timing(bid: str):
+    result = timing_status(bid)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    fields = ("reviewer", "method", "subset", "images", "completed", "seconds", "seconds_per_image", "job_url")
+    writer.writerow(fields)
+    for session in result["sessions"]:
+        writer.writerow(csv_cells([session[key] for key in fields]))
+    return csv_response(output, filename="timing-manual-vs-review.csv")
+
+
+@app.post("/api/batches/{bid}/gt-cross", status_code=202)
+def create_gt_cross(bid: str, body: dict, background: BackgroundTasks):
+    reviewers = body.get("reviewers")
+    if (not isinstance(reviewers, list) or len(reviewers) != 2
+            or not all(isinstance(name, str) and name for name in reviewers)
+            or reviewers[0] == reviewers[1]):
+        raise HTTPException(422, "Chọn hai Worker khác nhau cho lượt A và B.")
+    config = cvat_settings()
+    if not set(reviewers).issubset(gt_worker_names(config)):
+        raise HTTPException(422, "A và B phải là Worker đang hoạt động trong cùng Organization.")
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        batch = conn.execute("SELECT * FROM batches WHERE id=?", (bid,)).fetchone()
+        if not batch:
+            raise HTTPException(404, "Không tìm thấy lô ảnh.")
+        if (conn.execute("SELECT 1 FROM gt_cross_runs WHERE parent=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM timing_sessions WHERE parent=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM cvat_batches WHERE batch=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM tasks WHERE batch=? AND labels IS NOT NULL", (bid,)).fetchone()):
+            raise HTTPException(409, "Lô đã được giao hoặc có nhãn review. Dùng một lô mới để kiểm tra độc lập.")
+        try:
+            children = gt_cross.plan(conn, bid, batch, config, reviewers)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    for child in children:
+        background.add_task(sync_cvat, child)
+    return {"id": bid}
+
+
+@app.get("/api/batches/{bid}/gt-cross")
+def gt_cross_status(bid: str):
+    with closing(db()) as conn:
+        result = gt_cross.status(conn, bid)
+    if not result:
+        raise HTTPException(404, "Lô chưa được chia GT chéo.")
+    return result
+
+
+@app.post("/api/batches/{bid}/gt-cross/sync", status_code=202)
+def sync_gt_cross(bid: str, background: BackgroundTasks):
+    with closing(db()) as conn:
+        run = conn.execute("""
+            SELECT r.batch_a,r.batch_b,c.batch
+            FROM gt_cross_runs r LEFT JOIN gt_cross_adjudications c ON c.parent=r.parent
+            WHERE r.parent=?
+        """, (bid,)).fetchone()
+    if not run:
+        raise HTTPException(404, "Lô chưa được chia GT chéo.")
+    for child in filter(None, run):
+        background.add_task(sync_cvat, child)
+    return {"queued": True}
+
+
+@app.post("/api/batches/{bid}/gt-cross/adjudicate", status_code=202)
+def adjudicate_gt_cross(bid: str, body: dict, background: BackgroundTasks):
+    config = cvat_settings()
+    reviewer = body.get("reviewer")
+    if not isinstance(reviewer, str) or reviewer not in gt_worker_names(config):
+        raise HTTPException(422, "Chọn một Worker đang hoạt động để phân xử.")
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            child = gt_cross.plan_adjudication(conn, bid, config, reviewer)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    background.add_task(sync_cvat, child)
+    return {"id": bid}
+
+
+@app.get("/api/batches/{bid}/gt-cross/export")
+def export_gt_cross(bid: str):
+    with closing(db()) as conn:
+        result = gt_cross.status(conn, bid, include_labels=True)
+    if not result:
+        raise HTTPException(404, "Lô chưa được chia GT chéo.")
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": "attachment; filename=gt-cross-review.json"})
 
 
 @app.post("/api/batches/{bid}/dispatch", status_code=202)
@@ -304,9 +496,8 @@ def dispatch_batch(bid: str, body: dict, background: BackgroundTasks):
     mode = body.get("mode")
     if mode not in ("practice", "cvat"):
         raise HTTPException(422, "Chọn chia thử hoặc giao qua CVAT.")
-    config = {"url": "", "org": "", "users": sample.MEMBERS} if mode == "practice" else cvat_settings()
-    if mode == "cvat" and not config["enabled"]:
-        raise HTTPException(409, "Cần cấu hình địa chỉ CVAT, token và ba username trước khi giao job.")
+    config = ({"url": "", "org": "", "users": sample.MEMBERS} if mode == "practice"
+              else dispatch_settings(body.get("reviewers")))
     with closing(db()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         batch = conn.execute("SELECT source FROM batches WHERE id=?", (bid,)).fetchone()
@@ -314,7 +505,9 @@ def dispatch_batch(bid: str, body: dict, background: BackgroundTasks):
             raise HTTPException(404, "Không tìm thấy lô ảnh.")
         if mode == "practice" and batch["source"] != "sample":
             raise HTTPException(422, "Chia thử chỉ áp dụng cho lô dữ liệu mẫu.")
-        if conn.execute("SELECT 1 FROM cvat_batches WHERE batch=?", (bid,)).fetchone():
+        if (conn.execute("SELECT 1 FROM cvat_batches WHERE batch=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM gt_cross_runs WHERE parent=?", (bid,)).fetchone()
+                or conn.execute("SELECT 1 FROM timing_sessions WHERE parent=?", (bid,)).fetchone()):
             raise HTTPException(409, "Lô này đã được chia.")
         if conn.execute("SELECT 1 FROM tasks WHERE batch=? AND labels IS NOT NULL", (bid,)).fetchone():
             raise HTTPException(409, "Lô đã có nhãn lưu cục bộ. Tạo lô mới để chia task.")
@@ -331,14 +524,12 @@ def upload(body: dict, background: BackgroundTasks):
     try:
         rows = body["items"]
         name, source, rate = body["name"].strip(), body["source"], int(body["rate"])
-        config = cvat_settings()
         send_to_cvat = body.get("review_in") == "cvat"
-        if send_to_cvat and not config["enabled"]:
-            raise ValueError("Cần cấu hình địa chỉ CVAT, token và ba username trước khi giao job.")
+        config = dispatch_settings(body.get("reviewers")) if send_to_cvat else None
         if not name or len(name) > 80 or source not in ("production","eval","pilot","val","calib") or not 10 <= rate <= 20:
             raise ValueError("Kiểm tra tên lô, nguồn và tỷ lệ lấy mẫu (10–20%)")
-        if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
-            raise ValueError("Mỗi lô nhận 1–100 ảnh")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_BATCH_IMAGES:
+            raise ValueError(f"Mỗi lô nhận 1–{MAX_BATCH_IMAGES} ảnh")
         items, names, total_bytes = [], set(), 0
         for r in rows:
             fname = r["name"]
@@ -386,6 +577,15 @@ def original_labels(row):
 def export(bid: str, kind: str):
     if kind not in ("csv", "json", "reviewed", "candidates"):
         raise HTTPException(404, "Không tìm thấy dữ liệu")
+    if kind in ("reviewed", "candidates"):
+        with closing(db()) as conn:
+            tracked = conn.execute("""
+                SELECT 1 FROM gt_cross_runs WHERE ? IN (parent,batch_a,batch_b)
+                UNION ALL SELECT 1 FROM gt_cross_adjudications WHERE batch=?
+                UNION ALL SELECT 1 FROM timing_sessions WHERE ? IN (parent,batch)
+            """, (bid, bid, bid)).fetchone()
+            if tracked:
+                raise HTTPException(422, "Lô GT chéo và lô đo thời gian dùng báo cáo riêng.")
     cvat = cvat_status(bid)
     if cvat and not cvat["practice"] and kind != "csv":
         try:
@@ -401,14 +601,19 @@ def export(bid: str, kind: str):
         if cvat:
             writer.writerow(["image", "route", "job_id", "assignee", "stage", "state", "labels_returned",
                              "actor", "working_seconds", "boxes_added", "boxes_updated", "boxes_deleted",
-                             "analytics_synced_utc"])
+                             "analytics_synced_utc", "job_updated_utc", "job_url", "activity_source",
+                             "task_id", "task_url", "frame", "activity_scope"])
             synced = {g["member"]: g["events_synced"] for g in cvat["groups"]}
             for job in cvat["jobs"]:
                 for actor, activity in sorted(job["activity"].items()) or [("", {})]:
                     ms = activity.get("milliseconds")
                     writer.writerow(csv_cells([job["name"], job["route"], job["job_id"], job["assignee"],
                        job["stage"], job["state"], job["returned"], actor, None if ms is None else ms / 1000,
-                       activity.get("added"), activity.get("updated"), activity.get("deleted"), synced[job["member"]]]))
+                       activity.get("added"), activity.get("updated"), activity.get("deleted"), synced[job["member"]],
+                       job["updated"], job["url"], "sample" if cvat["practice"] else
+                       "cvat_lite" if cvat["lite"] else "cvat_analytics",
+                       job["task_id"], job["task_url"], job["frame"],
+                       ("task" if cvat["task_mode"] else "image") if activity else None]))
             return csv_response(output)
         writer.writerow(["image","route","risk","flags","reviewer","seconds","saved_utc","revision","prelabel_boxes","reviewed_boxes","label_changed","wrong_cls","loc_err","fp_err","fn_err"])
         for r in rows:
@@ -478,9 +683,9 @@ def csv_cells(cells):
     return ["'"+c if isinstance(c,str) and c.lstrip()[:1] in ("=","+","-","@") else c for c in cells]
 
 
-def csv_response(output):
+def csv_response(output, filename="review-log.csv"):
     return Response(output.getvalue().encode("utf-8-sig"),media_type="text/csv",
-                    headers={"Content-Disposition":"attachment; filename=review-log.csv"})
+                    headers={"Content-Disposition":f"attachment; filename={filename}"})
 
 
 def family(name):

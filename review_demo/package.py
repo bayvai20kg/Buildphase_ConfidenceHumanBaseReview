@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_FILES = (
-    ".gitignore", "README.md", "app.py", "cvat.py", "cvat_workflow.py", "sample.py",
+    ".gitignore", "README.md", "app.py", "cvat.py", "cvat_workflow.py", "gt_cross.py", "sample.py",
+    "timing_study.py",
     "requirements.txt", "run.ps1", "run.sh", "web/app.js", "web/index.html",
     "web/style.css", "web/manifest-example.json",
 )

@@ -44,12 +44,48 @@ bash review_demo/run.sh online
 ```
 
 4. Điền slug Organization, ba username cách nhau bằng dấu phẩy và token. Mở lại mini web, bấm **Kiểm tra kết nối**. Để thử với ảnh tổng hợp, bấm **Tạo lô mẫu mới**. Để chạy dữ liệu riêng, chọn **Nạp dữ liệu**.
-5. Bấm **Giao job thật trên CVAT** và xác nhận số ảnh cùng nơi nhận. Demo gửi ảnh trong hàng đợi và prelabel, không gửi GT gốc. Một ảnh tương ứng một job, tối đa ba task cho một lô. Người chấm dùng link job trong dashboard hoặc mở mục Jobs trên CVAT, lưu nhãn, rồi đặt trạng thái **Completed**.
+5. Bấm **Giao job trên CVAT** và xác nhận số ảnh cùng nơi nhận. Demo gửi ảnh trong hàng đợi và prelabel, không gửi GT gốc. Mỗi người nhận một job chứa các ảnh được giao. CVAT lưu job bên trong một task. Bấm link job trong dashboard để vào thẳng trình chỉnh sửa, chuyển qua các ảnh, lưu nhãn rồi đặt job thành **Completed**.
 6. Mini web tự đồng bộ khoảng 30 giây một vòng hoặc chọn **Đồng bộ CVAT**. Số giây hoạt động và box thêm, sửa, xóa lấy từ sự kiện CVAT. Chúng phụ thuộc vào quyền xuất sự kiện và [Analytics của CVAT](https://docs.cvat.ai/docs/qa-analytics/analytics/). Thiếu Analytics hoặc quyền xuất vẫn có thể theo dõi trạng thái job và nhận nhãn đã hoàn tất.
 
-Với CVAT tự host, dùng `-Cvat Custom` hoặc `bash review_demo/run.sh custom` để nhập URL máy chủ. Cả nhóm cần truy cập cùng máy chủ. Nếu bạn dùng Ubuntu WSL với Traefik định tuyến theo `Host: localhost`, dùng `http://localhost:8080` trên máy điều phối.
+Với CVAT tự host có Analytics, dùng `-Cvat Custom` hoặc `bash review_demo/run.sh custom` để nhập URL máy chủ.
 
-## 3. Dữ liệu thực và chống leakage
+### CVAT Local Lite trong Ubuntu hoặc WSL
+
+Mở CVAT rồi tạo [Personal Access Token](https://docs.cvat.ai/docs/api_sdk/access_tokens/) có quyền ghi bằng tài khoản điều phối. Chạy từ thư mục gốc. Thay `TEN_NHOM` bằng slug Organization và `https://TEN_MAY.TEN_MANG.ts.net` bằng địa chỉ CVAT mà các Worker truy cập được.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\review_demo\run.ps1 -Cvat LocalLite -CvatOrg TEN_NHOM -CvatLinkUrl https://TEN_MAY.TEN_MANG.ts.net
+```
+
+```bash
+M29_CVAT_ORG=TEN_NHOM M29_CVAT_LINK_URL=https://TEN_MAY.TEN_MANG.ts.net bash review_demo/run.sh local-lite
+```
+
+Mini web gọi API tại `http://localhost:8080`. Link trên từng job sử dụng địa chỉ đã khai báo cho nhóm. Nếu các Worker cùng dùng máy điều phối, có thể bỏ địa chỉ riêng cho nhóm. PAT được nhập ẩn ở terminal.
+
+1. Mở `http://127.0.0.1:8765/` và bấm **Tải thành viên CVAT**. Mini web lấy các Worker đang hoạt động từ Organization.
+2. Chọn lô và người nhận rồi bấm **Giao job trên CVAT**. Các Worker có thể mở link job trên mini web hoặc vào CVAT, chọn Organization và mở mục **Jobs**.
+3. Ở **Thống kê**, xem trạng thái, công đoạn, người được giao, lần cập nhật gần nhất và ảnh đã nhận nhãn. CVAT gửi trả nhãn khi Worker lưu và đánh dấu job **Completed**. Dùng **Xuất CSV** để tải ảnh chụp tiến độ hiện tại.
+
+CVAT Lite theo dõi tiến độ qua API. Thời lượng làm việc, tài khoản thực hiện thao tác và số box thêm, sửa, xóa cần [CVAT Analytics](https://docs.cvat.ai/docs/administration/community/advanced/analytics/). Với task nhiều ảnh, dashboard tổng hợp các số liệu này theo task, còn CSV ghi tổng một lần trên dòng ảnh đầu tiên của job. Các cột đó để trống trong CSV của Lite khi chưa có dữ liệu Analytics. Lô đã giao trước khi chuyển sang task nhiều ảnh giữ cách xem theo từng ảnh.
+
+## 3. Check GT chéo A/B
+
+1. Chọn một lô chưa giao có GT, bấm **Check GT chéo A/B** rồi chọn hai Worker khác nhau trong Organization.
+2. Mini web giao cùng các ảnh có GT thành hai task CVAT riêng. Mỗi Worker mở job của mình và sửa bản GT ban đầu, lưu nhãn rồi chọn **Finish the job**. Ảnh có GT rỗng vẫn được giao, còn ảnh chưa có GT được bỏ qua.
+3. Vào **Thống kê → Check GT chéo A/B**. Sau khi nhận đủ hai bản của một ảnh, mini web ghép các box một đối một theo lớp với IoU tối thiểu 0,50. Ảnh có box thừa, thiếu hoặc ghép không đủ được đánh dấu **Cần phân xử**.
+4. Khi cả hai lượt đã nộp, bấm **Chọn người phân xử** và chọn một Worker khác A và B. Job C chỉ chứa ảnh bất đồng. Trong CVAT, các lớp có tiền tố **A -** và **B -** hiển thị box tham chiếu; người phân xử sửa các box mang lớp chuẩn rồi chọn **Finish the job**.
+5. **Tải báo cáo GT** xuất nhãn A, B và nhãn chuẩn đã được phân xử. Các box tham chiếu bị loại khỏi kết quả C. Nếu A/B thay đổi sau khi giao C, ảnh được đánh dấu để kiểm tra lại. Báo cáo độc lập với GT gốc và gói fine-tune.
+
+## 4. Đo thời gian gán nhãn từ đầu và review
+
+1. Kết nối mini web ở chế độ `Custom` tới máy CVAT có Analytics. Nạp ảnh cùng manifest prelabel, đặt nguồn **PILOT** nếu dùng tập Pilot.
+2. Chọn lô chưa giao, bấm **Đo thời gian gán nhãn / review** và chọn hai hoặc ba Worker. Với ba người, A gán từ đầu nhóm 1 và review nhóm 3, B gán từ đầu nhóm 2 và review nhóm 1, C gán từ đầu nhóm 3 và review nhóm 2. Với hai người, A gán từ đầu nhóm 1 và review nhóm 2, B làm ngược lại. Giữ cùng bộ lớp và quy tắc làm nhãn.
+3. Hoàn tất từng job trong CVAT bằng **Finish the job**. Ở **Thống kê**, xem thời gian CVAT Analytics, giây trên một ảnh và tải CSV. Mini web tính tiết kiệm thời gian sau khi đủ bốn hoặc sáu job và có thời gian làm việc của đúng người được giao.
+
+Hai phương pháp dùng đúng cùng tập ảnh, một lần cho mỗi phương pháp. Job gán từ đầu chỉ nhận ảnh và danh sách lớp. Job review nhận prelabel, còn GT gốc dùng để đối chiếu và nằm ngoài hai job. Báo cáo dùng thời gian hoạt động theo job, với số giây mỗi ảnh là thời gian job chia số ảnh đã hoàn tất.
+
+## 5. Dữ liệu thực và chống leakage
 
 - Nạp JPEG/PNG với [manifest mẫu](web/manifest-example.json). `gt: []` là GT xác nhận ảnh không có box. Dùng `gt: null` hoặc bỏ trường nếu chưa có GT. Ảnh có GT dùng ngưỡng rủi ro và độ lệch prelabel/GT. Trong nhóm ảnh chưa có GT, lấy mẫu ngẫu nhiên 10–20% và làm tròn lên.
 - ZIP chạy sẵn với prelabel có trong manifest. Nếu muốn sinh prelabel cho ảnh mới, cài `ultralytics` trong môi trường Python của demo và trỏ `M29_MODEL_WEIGHTS` tới checkpoint YOLO Stage 3 của dự án.

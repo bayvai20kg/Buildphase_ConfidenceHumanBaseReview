@@ -3,6 +3,7 @@
 import json
 import logging
 import threading
+from collections import defaultdict
 from contextlib import closing
 
 from review_demo.cvat import Client, CvatError, now, settings, summarize_events
@@ -14,7 +15,9 @@ logger = logging.getLogger(__name__)
 def schema(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS cvat_batches (
-      batch TEXT PRIMARY KEY REFERENCES batches, url TEXT, org TEXT, error TEXT, synced TEXT
+      batch TEXT PRIMARY KEY REFERENCES batches, url TEXT, org TEXT, error TEXT, synced TEXT,
+      task_mode INTEGER NOT NULL DEFAULT 0,
+      seed_gt INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS cvat_groups (
       batch TEXT REFERENCES cvat_batches, member TEXT, task_id INTEGER, upload_request TEXT,
@@ -25,12 +28,23 @@ def schema(conn):
       task TEXT PRIMARY KEY REFERENCES tasks, member TEXT, frame INTEGER, job_id INTEGER,
       stage TEXT, state TEXT, assignee TEXT, updated TEXT, labels TEXT, activity TEXT
     );
+    CREATE TABLE IF NOT EXISTS cvat_gt_references (
+      task TEXT PRIMARY KEY REFERENCES tasks,
+      original TEXT NOT NULL UNIQUE REFERENCES tasks,
+      labels_a TEXT NOT NULL,
+      labels_b TEXT NOT NULL
+    );
     """)
+    columns = {column[1] for column in conn.execute("PRAGMA table_info(cvat_batches)")}
+    if "task_mode" not in columns:
+        conn.execute("ALTER TABLE cvat_batches ADD COLUMN task_mode INTEGER NOT NULL DEFAULT 0")
+    if "seed_gt" not in columns:
+        conn.execute("ALTER TABLE cvat_batches ADD COLUMN seed_gt INTEGER NOT NULL DEFAULT 0")
 
 
-def plan(conn, bid, config):
-    conn.execute("INSERT INTO cvat_batches(batch,url,org) VALUES(?,?,?)",
-                 (bid, config["url"], config["org"]))
+def plan(conn, bid, config, *, seed_gt=False):
+    conn.execute("INSERT INTO cvat_batches(batch,url,org,task_mode,seed_gt) VALUES(?,?,?,?,?)",
+                 (bid, config["url"], config["org"], bool(config["url"]), seed_gt))
     rows = conn.execute("""SELECT id FROM tasks WHERE batch=? AND route IN ('review','gt_check','spot')
                            ORDER BY CASE route WHEN 'review' THEN 0 WHEN 'gt_check' THEN 1 ELSE 2 END,
                            risk DESC, id""", (bid,))
@@ -65,11 +79,16 @@ def status(conn, bid):
         return None
     result = dict(batch)
     result["practice"] = not bool(result["url"])
+    result["task_mode"] = bool(result["task_mode"])
+    config = settings()
+    current_server = (result["url"], result["org"]) == (config["url"], config["org"])
+    result["lite"] = current_server and config["lite"]
+    link_url = config["link_url"] if current_server else result["url"]
     result["groups"] = [dict(r) for r in conn.execute("""
         SELECT member,task_id,ready,events_synced,events_error FROM cvat_groups WHERE batch=? ORDER BY rowid
     """, (bid,))]
     result["jobs"] = [dict(r) for r in conn.execute("""
-        SELECT j.task,t.name,t.route,j.member,j.job_id,j.stage,j.state,j.assignee,j.updated,
+        SELECT j.task,t.name,t.route,j.member,j.job_id,j.frame,j.stage,j.state,j.assignee,j.updated,
                j.labels IS NOT NULL AS returned,j.activity
         FROM cvat_jobs j JOIN tasks t ON t.id=j.task WHERE t.batch=? ORDER BY t.rowid
     """, (bid,))]
@@ -77,8 +96,10 @@ def status(conn, bid):
     for job in result["jobs"]:
         job["activity"] = json.loads(job["activity"]) if job["activity"] else {}
         jid = job["job_id"]
-        job["url"] = (f'{result["url"]}/tasks/{task_ids[job["member"]]}/jobs/{jid}'
-                      if jid and not result["practice"] else None)
+        task_id = task_ids[job["member"]]
+        job["task_id"] = task_id
+        job["task_url"] = f"{link_url}/tasks/{task_id}" if task_id and not result["practice"] else None
+        job["url"] = f'{job["task_url"]}/jobs/{jid}' if jid and job["task_url"] else None
     return result
 
 
@@ -90,72 +111,96 @@ def update_group(conn, group, **values):
     group.update(values)
 
 
-def dispatch(conn, client, group, users, classes, original_labels):
+def dispatch(conn, client, group, users, classes, original_labels, *, task_mode=False, seed_gt=False,
+             reference_classes=()):
     member, bid = group["member"], group["batch"]
     rows = [dict(r) for r in conn.execute("""
-        SELECT t.id,t.mime,t.image,t.preds FROM tasks t JOIN cvat_jobs j ON j.task=t.id
+        SELECT t.id,t.mime,t.image,t.preds,t.gt,r.labels_a,r.labels_b
+        FROM tasks t JOIN cvat_jobs j ON j.task=t.id
+        LEFT JOIN cvat_gt_references r ON r.task=t.id
         WHERE t.batch=? AND j.member=? ORDER BY t.rowid
     """, (bid, member))]
     task_id = group["task_id"]
     if task_id is None:
-        task_id = client.create_task(f"M29 {bid} {member}", classes)
+        task_id = client.create_task(f"M29 {bid} {member}", (*classes, *reference_classes),
+                                     segment_size=len(rows) if task_mode else 1,
+                                     assignee_id=users[member] if task_mode else None)
         update_group(conn, group, task_id=task_id)
     request = group["upload_request"]
     if not request and not group["seeded_at"]:
         task = client.json("GET", f"api/tasks/{task_id}")
-        if not task["size"]:
+        # CVAT omits size until images are attached to a newly created task.
+        if not task.get("size"):
             request = client.upload(task_id, rows)
             update_group(conn, group, upload_request=request)
     if request and not group["seeded_at"] and not client.result(request):
         return
     jobs = client.assignments(task_id, rows)
     if not group["seeded_at"]:
-        for row in rows:
-            row["preds"] = json.loads(row["preds"])
-        client.seed(task_id, jobs, client.label_ids(task_id, classes), original_labels)
+        if seed_gt:
+            for row in rows:
+                row["gt"] = json.loads(row["gt"])
+                if reference_classes:
+                    for side, field in enumerate(("labels_a", "labels_b"), start=1):
+                        row["gt"].extend({**box, "cls": box["cls"] + side * len(classes)}
+                                         for box in json.loads(row[field]))
+            labels_for_seed = lambda row: row["gt"]
+        else:
+            for row in rows:
+                row["preds"] = json.loads(row["preds"])
+            labels_for_seed = original_labels
+        client.seed(task_id, jobs, client.label_ids(task_id, (*classes, *reference_classes)), labels_for_seed)
         update_group(conn, group, seeded_at=now())
     remote = client.jobs(task_id)
-    for row, frame, job_id in jobs:
+    for job_id in {job_id for _, _, job_id in jobs}:
         if (remote[job_id].get("assignee") or {}).get("id") != users[member]:
             client.json("PATCH", f"api/jobs/{job_id}", json={"assignee": users[member]})
+    for row, frame, job_id in jobs:
         conn.execute("UPDATE cvat_jobs SET frame=?,job_id=? WHERE task=?", (frame, job_id, row["id"]))
-        conn.commit()
     update_group(conn, group, ready=1)
 
 
-def pull_labels(conn, client, group, classes, validate_boxes, fresh):
+def pull_labels(conn, client, group, classes, validate_boxes, fresh, *, reference_classes=()):
     task_id = group["task_id"]
     remote = client.jobs(task_id)
     if client.json("GET", f"api/tasks/{task_id}/data/meta").get("deleted_frames"):
         raise CvatError("Task CVAT có frame bị xóa. Kiểm tra lại trên CVAT trước khi xuất nhãn.")
     rows = list(conn.execute("""
         SELECT j.*,t.w,t.h FROM cvat_jobs j JOIN tasks t ON j.task=t.id
-        WHERE t.batch=? AND j.member=?
+        WHERE t.batch=? AND j.member=? ORDER BY j.frame
     """, (group["batch"], group["member"])))
     label_ids = None
     changes = []
+    by_job = defaultdict(list)
     for row in rows:
-        job = remote.get(row["job_id"])
-        if not job or job["start_frame"] != row["frame"] or job["stop_frame"] != row["frame"]:
-            raise CvatError(f"Job {row['job_id']} đã đổi hoặc không còn trên CVAT.")
+        by_job[row["job_id"]].append(row)
+    for job_id, job_rows in by_job.items():
+        job = remote.get(job_id)
+        frames = {row["frame"] for row in job_rows}
+        if not job or set(range(job["start_frame"], job["stop_frame"] + 1)) != frames:
+            raise CvatError(f"Job {job_id} đã đổi hoặc không còn trên CVAT.")
         stage, state, updated = job["stage"], job["state"], job.get("updated_date")
-        labels = row["labels"]
-        if state != "completed":
-            labels = None
-        elif fresh or labels is None or updated is None or updated != row["updated"]:
+        raw = None
+        if state == "completed" and (fresh or updated is None or
+                                     any(row["labels"] is None or updated != row["updated"] for row in job_rows)):
             if label_ids is None:
-                label_ids = client.label_ids(task_id, classes)
-            raw = client.completed_labels(row["job_id"], row["frame"], label_ids)
-            try:
-                labels = json.dumps(validate_boxes(raw, row["w"], row["h"]))
-            except (TypeError, ValueError, KeyError) as exc:
-                raise CvatError(f"Job {row['job_id']} có tọa độ box không hợp lệ.") from exc
+                label_ids = client.label_ids(task_id, (*classes, *reference_classes))
+            options = {"reference_label_ids": label_ids[len(classes):]} if reference_classes else {}
+            raw = client.completed_labels(job_id, frames, label_ids[:len(classes)], **options)
         assignee = (job.get("assignee") or {}).get("username")
-        changes.append((stage, state, assignee, updated, labels, row["task"]))
+        for row in job_rows:
+            labels = row["labels"] if state == "completed" else None
+            if raw is not None:
+                try:
+                    labels = json.dumps(validate_boxes(raw[row["frame"]], row["w"], row["h"]))
+                except (TypeError, ValueError, KeyError) as exc:
+                    raise CvatError(f"Job {job_id} có tọa độ box không hợp lệ.") from exc
+            changes.append((stage, state, assignee, updated, labels, row["task"]))
     conn.executemany("""UPDATE cvat_jobs SET stage=?,state=?,assignee=?,updated=?,labels=?
                         WHERE task=?""", changes)
     conn.commit()
-    return {r["job_id"]: r["task"] for r in rows}
+    # Associate job totals with its first frame only to avoid counting them once per image.
+    return {job_id: job_rows[0]["task"] for job_id, job_rows in by_job.items()}
 
 
 def pull_events(conn, client, group, jobs):
@@ -192,6 +237,11 @@ def sync(db, bid, classes, original_labels, validate_boxes, *, fresh=False):
             if not groups:
                 return
             config = settings()
+            references = conn.execute("""
+                SELECT 1 FROM cvat_gt_references r JOIN tasks t ON t.id=r.task
+                WHERE t.batch=? LIMIT 1
+            """, (bid,)).fetchone()
+            reference_classes = tuple(f"{side} - {name}" for side in ("A", "B") for name in classes) if references else ()
             try:
                 if not config["enabled"] or (config["url"], config["org"]) != (batch["url"], batch["org"]):
                     raise CvatError("Cần kết nối lại đúng địa chỉ và Organization CVAT của lô này.")
@@ -201,10 +251,13 @@ def sync(db, bid, classes, original_labels, validate_boxes, *, fresh=False):
                         try:
                             if not group["ready"] and not fresh:
                                 users = client.users([group["member"]])
-                                dispatch(conn, client, group, users, classes, original_labels)
+                                dispatch(conn, client, group, users, classes, original_labels,
+                                         task_mode=bool(batch["task_mode"]), seed_gt=bool(batch["seed_gt"]),
+                                         reference_classes=reference_classes)
                             if group["ready"]:
-                                jobs = pull_labels(conn, client, group, classes, validate_boxes, fresh)
-                                if not fresh:
+                                jobs = pull_labels(conn, client, group, classes, validate_boxes, fresh,
+                                                   reference_classes=reference_classes)
+                                if not fresh and not config["lite"]:
                                     pull_events(conn, client, group, jobs)
                         except CvatError as exc:
                             conn.rollback()

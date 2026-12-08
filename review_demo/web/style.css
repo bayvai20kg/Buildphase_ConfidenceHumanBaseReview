@@ -17,4 +17,9 @@
 .dispatch-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:.875rem}
 .dispatch-actions a{color:#20593f;font-weight:650}
 .dispatch-actions select{margin-left:4px}
+#cvatReviewerPicker{flex:1 0 100%;margin:0;min-width:0;border:1px solid #d2dad0;border-radius:8px;padding:8px 12px 10px}
+#cvatReviewerPicker legend{color:#526357;font-weight:650;padding:0 5px}
+#cvatReviewers{display:flex;flex-wrap:wrap;gap:8px 18px}
+.cvat-reviewer{display:inline-flex;align-items:center;gap:5px;font-size:.875rem}
+.cvat-reviewer input{accent-color:#20593f}
 .job-button{border:0;padding:0;background:transparent;text-decoration:underline}
