@@ -1,78 +1,91 @@
-# Memo đề xuất mục tiêu số (WBS 1.1.3) — bản 3
+# Memo đề xuất mục tiêu
 
-Gửi: Mentor (Sponsor) · Từ: Chi (điều phối) · Ngày: 07/12/2026 · Cần mentor chốt: O1, O2, O4, C1 và nghĩa của con số 3%
+Gửi: Mentor (Sponsor) · Ngày: 10/12/2026 · Sửa theo review của mentor ngày 09/12
 
-Nguồn số liệu: commit `1366018` (07/12, "unify calibration matching and locked-threshold evaluation"). Mọi số dưới đây đã được tính lại độc lập từ cache trong repo và khớp đến 2 chữ số thập phân. Cách ghép dự đoán với GT: 1–1 tham lam theo confidence giảm dần. Lỗi gồm 4 loại: sai lớp, lệch box (IoU 0,10–0,50), box thừa (FP), vật thể sót (FN).
+Memo này chốt **cách đo và ngưỡng** cho từng mục tiêu trước khi chạy benchmark báo cáo. Kết quả đo không nằm trong memo; nhóm báo kết quả trong báo cáo cuối, đo đúng theo định nghĩa dưới đây.
 
-Lưu ý về RULE-04: bản 2 của memo đề xuất O1, O2 dựa trên CALIB, trước khi chạy EVAL. Bản này giữ nguyên các mức đề xuất đó. Kết quả PILOT được báo bên cạnh, không dùng để chỉnh mục tiêu.
+Ghi chú quy trình (RULE-04): ngưỡng O1, O2 và SC giữ nguyên từ bản 2, đặt trên CALIB trước khi chạy EVAL. Các điểm mới của bản này (báo theo vật thể, baseline đếm box và oracle, ECE ≤ 0,05, trần 48,41, quy tắc siết) được thêm theo review của mentor ngày 09/12. Căn cứ trong memo chỉ lấy từ CALIB, là tập dùng để chọn ngưỡng.
 
-## 1. Thiết lập đã khóa (từ CALIB, 4.000 ảnh BDD)
+## 1. Thiết lập đã khóa (không đổi so với bản 3)
 
 | Tham số | Giá trị | Nguồn |
 | --- | --- | --- |
-| Model | YOLOv11l Stage 3, 1280 px | `README.md` |
+| Model | YOLOv11l Stage 3, 1280 px, mAP50-95 ≈ 0,30 | `README.md` |
 | Platt scaling | T\* = 0,6650 · b\* = 0,8718 | `results/calib/calibration_summary_platt.json` |
 | Điểm rủi ro C | Σ(1 − p_cal) + 0,35·n_low + 0,30·n_tiny + 0,50·n_overlap + 0,40·n_rare | `results/calib/review_policy_config.json` |
-| Ngưỡng τ\* (review 40% ảnh CALIB) | **9,7721** | `results/calib/calib_cutoffs_final.json` |
+| Ngưỡng τ\* (review 40% ảnh CALIB) | 9,7721 | `results/calib/calib_cutoffs_final.json` |
 | Đơn vị review | Ảnh | |
 
-## 2. Kết quả tại τ\* đã khóa
+Tên chính sách theo Charter: **A** = review 100%, **B** = confidence thô Σ(1 − conf), **C** = Platt + 5 cờ.
 
-PILOT-BDD là số chính thức. EVAL đã được dùng để chọn công thức SUM (so với biến thể chia theo mật độ), nên chỉ dùng để đối chiếu.
+## 2. Quy ước đo chung
 
-| Mã | Chỉ số | CALIB | EVAL-BDD | **PILOT-BDD** | Nguồn PILOT |
+- **Tập đo:** PILOT-BDD (6.500 ảnh) là số chính thức. EVAL-BDD chỉ để đối chiếu, vì đã dùng để chọn công thức SUM. KITTI là phần bổ sung, không tính đạt hay trượt.
+- **Lỗi:** 4 loại (sai lớp, lệch box IoU 0,10–0,50, box thừa, vật thể sót), ghép dự đoán với GT 1–1 tham lam theo confidence giảm dần (`scripts/review_policy.py`).
+- **Báo theo cả ảnh và vật thể:** mọi tỷ lệ workload và review báo cả theo số ảnh và theo số vật thể GT.
+- **Baseline ở cùng số ảnh review:** ngẫu nhiên, B (confidence thô), đếm box (conf ≥ 0,10), oracle theo số GT mỗi ảnh, oracle biết trước số lỗi mỗi ảnh. Baseline ngẫu nhiên không đủ, vì số lỗi mỗi ảnh tỷ lệ với số vật thể.
+- **CI của hiệu số giữa hai policy:** paired bootstrap theo ảnh, 2.000 lần lặp, seed cố định, CI 95% theo phân vị. Tập ảnh mỗi policy chọn được giữ cố định trên toàn tập.
+- **CI của tỷ lệ lỗi phần tự chấp nhận (spot-check):** theo cụm ảnh, tuyến tính hóa tỷ số, có hiệu chỉnh lấy mẫu hữu hạn (`scripts/pilot_audit.py`).
+
+## 3. Mục tiêu đề xuất
+
+| Mã | Chỉ số và định nghĩa | Ngưỡng đề xuất | So với | Tiêu chí đạt | Căn cứ (CALIB-BDD, 4.000 ảnh) |
 | --- | --- | --- | --- | --- | --- |
-| O1 | Giảm workload = ảnh tự chấp nhận / tổng ảnh | 60,00% | 58,35% | **58,88%** (review 2.673 / 6.500 ảnh) | `results/pilot/pilot_final_report.json` → `domains.bdd100k` |
-| O2 | Error recall = lỗi trong hàng đợi review / tổng lỗi | 59,36% | 60,12% | **60,09%** | như trên |
-| O3 | ECE thô → sau Platt | 0,1616 → 0,0029 (fit và đo cùng dữ liệu) | 0,1613 → 0,0037 | **0,1612 → 0,0029** | `ece_on_pilot.bdd100k` |
-| O4 | Lỗi / 100 vật thể GT trong phần tự chấp nhận | 46,93 | 46,91 | **46,91** | `auto_accept_errors_per_100_gt` |
-| — | Lỗi còn lại / toàn bộ vật thể GT sau review | 19,71% | 19,32% | 19,32% | `final_dataset_leakage_pct` |
-| — | Không review (mốc so sánh) | 48,49 lỗi/100 GT | 48,45 | 48,41 | `baseline_no_review` |
+| **O1** | Giảm workload theo ảnh = ảnh tự chấp nhận / tổng ảnh, tại τ\* | **≥ 55%** | A (review 100%) | Ước lượng điểm trên PILOT ≥ 55% | 60,00%; chừa 5 điểm % cho chênh lệch khi áp τ\* sang tập mới |
+| O1 (kèm) | Giảm workload theo vật thể = GT trong phần tự chấp nhận / tổng GT | Báo, không đặt ngưỡng | A | — | 41,99% |
+| O1 (kèm) | Tiết kiệm thời gian = 1 − T(C) / T(A), đo như mục 4 | Báo, không đặt ngưỡng | A | — | Chưa có số đo |
+| **O2** | Error recall = lỗi trong hàng đợi / tổng lỗi, tại τ\* | **≥ 55%** | Cả 5 baseline ở cùng % ảnh | Ước lượng điểm trên PILOT ≥ 55% | 59,36%; chừa khoảng 4 điểm % |
+| O2 (kèm) | Lift trên mỗi vật thể = % lỗi bắt được / % vật thể được review | Báo, không đặt ngưỡng | Ngẫu nhiên = 1,00 | — | C 1,02 · đếm box 0,99 · oracle theo lỗi 1,12 (ở 40% ảnh) |
+| **SC** | Hiệu số error recall C − B ở cùng 30%, 40%, 50% ảnh | **C − B > 0** | B | Cận dưới CI 95% của C − B > 0 ở cả 3 mốc, trên PILOT | Ở 40%: C 59,36%, B 57,85% |
+| SC (kèm) | Hiệu số C − đếm box, kèm CI 95% | Báo, không đặt ngưỡng | Đếm box | — | Ở 40%: đếm box 58,74% |
+| **O3** | ECE của confidence sau Platt (cách tính ở dưới bảng) | **≤ 0,05**, và thấp hơn ECE thô | Confidence thô | ECE sau Platt trên PILOT ≤ 0,05 | Không dùng CALIB làm căn cứ, vì Platt fit trên chính CALIB |
+| **O4** | Lỗi lọt = lỗi / 100 vật thể GT trong phần tự chấp nhận, tại τ\* | **≤ 3** (giữ như Charter, theo phương án (c) mentor chọn) | Không review | Ước lượng điểm trên PILOT ≤ 3 | Phần tự chấp nhận 46,93; không review 48,49 |
+| O4 (phụ) | Lỗi còn lại trên toàn tập sau review = lỗi phần tự chấp nhận / tổng GT | Báo, không đặt ngưỡng | Không review | — | 19,71% so với 48,49% khi không review |
+| O4 (kèm) | Đường cong lỗi còn lại trên toàn tập theo % ảnh review, từ 0% đến 100%, cho C, đếm box và oracle | Báo | — | — | Để toàn tập ≤ 3% cần review 82,5% ảnh (C) hoặc 77,5% (oracle) |
+| **C1** | Lỗi/100 GT phần tự chấp nhận ước lượng từ spot-check 5% | **Trần 48,41** (≤ mức không review) | Không review | Theo quy tắc siết ở mục 3.2 | Không review trên CALIB 48,49 |
 
-Số EVAL lấy từ `results/eval/eval_final_report.json` → `locked_operating_point_domains.bdd100k`. Số CALIB lấy từ `calibration_summary_platt.json` → `locked_operating_point`.
+**Cách tính ECE (O3):** chỉ box có conf ≥ 0,25; nhãn đúng là box được ghép 1–1 với GT có IoU ≥ 0,5 và đúng lớp; 10 bin đều trên [0; 1]; ECE = Σ (n_bin / N)·|tỷ lệ đúng − confidence trung bình| trong bin. Platt fit trên CALIB, đo trên PILOT, nên là số đo ngoài dữ liệu fit (`scripts/review_evaluation.py`, hàm `domain_rows`).
 
-## 3. So sánh chính sách ở cùng % review (SC), EVAL-BDD
+### 3.1 Về O4 và con số 3%
 
-| % review | C (Platt + 5 cờ) | Platt-only | Confidence thô | Đếm box (conf ≥ 0,10) | Ngẫu nhiên |
-| --- | --- | --- | --- | --- | --- |
-| 30% | **46,22%** | 45,00% | 45,05% | 46,05% | 30% |
-| 40% | **58,40%** | 57,16% | 57,08% | 58,16% | 40% |
-| 50% | **69,14%** | 68,12% | 68,00% | 68,49% | 50% |
+Nhóm giữ 3% như Charter theo phương án (c) mentor chọn. Căn cứ CALIB cho thấy giới hạn nằm ở chất lượng pre-label chứ không ở policy: ngay cả oracle biết trước lỗi từng ảnh cũng phải review 77,5% ảnh mới đưa lỗi còn lại trên toàn tập xuống 3%. Vì vậy nhóm báo thêm chỉ số phụ và đường cong để người đọc thấy review cải thiện được bao nhiêu. Theo Charter, kết quả âm vẫn được nghiệm thu nếu phép đo đúng và báo cáo trung thực.
 
-Nguồn: `results/eval/eval_final_report.json` → `exact_equal_budget_domains.bdd100k`.
+### 3.2 C1: trần và quy tắc siết τ\*
 
-SC (C ≥ confidence thô ở cả 3 mốc) **đạt**. Tuy vậy, C chỉ hơn cách xếp ảnh theo số box 0,2–0,7 điểm %. Phần lớn lợi thế đến từ việc ưu tiên ảnh đông vật thể. Các trọng số 5 cờ là hệ số thiết kế, chưa được fit.
+- **Trần:** 48,41 lỗi/100 GT phần tự chấp nhận, thay cho 49,93 của bản 3. Trần cũ cao hơn mức không review, nên phần tự chấp nhận có thể tệ hơn không làm gì mà vẫn qua audit.
+- **Hành động khi kích hoạt:** siết τ\* (× 0,85), như đã cài trong `5_pilot.ipynb`.
+- **Quy tắc kích hoạt đề xuất:** ước lượng điểm > 48,41 ở **2 đợt audit liên tiếp**. Phương án thay thế là cộng dồn mẫu qua các đợt đến khoảng 1.000 ảnh rồi kích hoạt khi cận dưới CI > 48,41.
+- **Tiêu chí chọn quy tắc:** báo động giả ≤ 5% khi chất lượng bằng mức CALIB, và bắt được suy giảm +5 điểm với xác suất ≥ 90%.
 
-Về tên gọi: trong repo, "A" là confidence thô. Theo Charter, A là review 100% và B là confidence thô. Báo cáo cuối dùng tên theo Charter.
+Căn cứ: mô phỏng 5.000 lần spot-check 5% trên phần tự chấp nhận của CALIB (120 ảnh, chất lượng thật 46,93). Suy giảm +d điểm được mô phỏng bằng cách cộng thêm lỗi Binomial(số GT, d/100) vào mỗi ảnh.
 
-## 4. Đề xuất mục tiêu
+| Quy tắc kích hoạt | Báo động giả | Bắt suy giảm +2 | +3 | +5 |
+| --- | --- | --- | --- | --- |
+| Bản 3: cận trên CI > 49,93 | 58,9% | 90,9% | 96,5% | 99,9% |
+| Ước lượng điểm > 48,41 (1 đợt) | 19,3% | 61,8% | 79,7% | 97,3% |
+| Cận dưới CI > 48,41 (1 đợt) | 0,2% | 4,1% | 12,2% | 49,5% |
+| **Ước lượng điểm > 48,41 ở 2 đợt liên tiếp** | **≈ 3,7%** | ≈ 38% | ≈ 64% | **≈ 95%** |
 
-| Mã | Đề xuất | Kết quả PILOT-BDD | Căn cứ |
+Dòng cuối tính từ dòng thứ hai, giả định 2 đợt độc lập; người được giao sẽ mô phỏng trực tiếp trong notebook. Một đợt spot-check không đủ để vừa ít báo động giả vừa nhạy: muốn phân biệt chênh lệch 1,5 điểm trong một lần cần khoảng 1.000 ảnh.
+
+Sau khi mentor xác nhận, nhóm điền `production_audit.approved_ceiling_errors_per_100_gt = 48.41` trong `results/calib/review_policy_config.json` (hiện là `null`) và đổi điều kiện kích hoạt trong `5_pilot.ipynb`.
+
+## 4. Cách đo công sức cho O1
+
+| Đại lượng | Mẫu | Số ảnh | Ghi vào |
 | --- | --- | --- | --- |
-| O1 | Giảm workload **≥ 55%** | 58,88% (đạt) | CALIB 60%; chừa 5 điểm % cho chênh lệch khi áp ngưỡng sang tập mới (đề xuất từ bản 2). |
-| O2 | Error recall **≥ 55%** | 60,09% (đạt) | CALIB 59,36%; chừa khoảng 4 điểm % (đề xuất từ bản 2). |
-| SC | C ≥ confidence thô ở 30/40/50% | Đạt trên EVAL-BDD | Charter. Báo kèm baseline đếm box và ngẫu nhiên. |
-| O3 | ECE sau Platt < ECE thô | 0,1612 → 0,0029 (đạt) | Charter. Decision log ghi việc đổi từ temperature scaling sang Platt (2 tham số). |
-| O4, C1 | **Cần mentor chọn**, xem mục 5 | 46,91 lỗi/100 GT | |
+| `review_sec`: thời gian review một ảnh trong hàng đợi C | Ngẫu nhiên từ hàng đợi PILOT-BDD, seed 42 (đã chuẩn bị) | 100 | `results/pilot/cvat_pilot_timing_log.csv` |
+| `manual_sec`: thời gian xử lý một ảnh khi không có policy (mốc A) | **Ngẫu nhiên từ toàn PILOT-BDD**, seed 44 | 50 | `mau_manual_sec_50anh_toan_tap.csv` |
+| `spot_sec`: thời gian kiểm một ảnh spot-check | Ảnh spot-check BDD | 191 | `results/pilot/cvat_pilot_spot_timing_log.csv` |
 
-## 5. Con số 3% và bước siết τ\*
+- `manual_sec` đo trên mẫu ngẫu nhiên toàn tập, không đo trên ảnh hàng đợi, vì ảnh hàng đợi đông vật thể gấp đôi.
+- Thời gian báo cả theo giây/ảnh và giây/vật thể GT, kèm trung bình và trung vị.
+- T(A) = số ảnh × `manual_sec`. T(C) = số ảnh hàng đợi × `review_sec` + số ảnh tự chấp nhận × 5% × `spot_sec`.
 
-Phần ảnh tự chấp nhận có khoảng **47 lỗi trên 100 vật thể** ở mọi mức review, vì model chỉ đạt mAP50-95 ≈ 0,30 và khoảng 6/10 lỗi là vật thể sót. Mức 3% tuyệt đối vì vậy không đạt được với model hiện tại.
+## 5. còn mở
 
-Spot-check 5% phần tự chấp nhận trên PILOT-BDD: 191 ảnh, 3.188 vật thể, 1.485 lỗi → **46,58 lỗi/100 GT, CI 95% [43,83; 49,33]**. CI tính theo cụm ảnh, có hiệu chỉnh lấy mẫu hữu hạn (`scripts/pilot_audit.py`). Mô phỏng 500 lần cho thấy khoảng này chứa giá trị thật 96% số lần. Nguồn: `pilot_final_report.json` → `domains.bdd100k.spot_check_5pct`.
+1. Ngưỡng và tiêu chí đạt ở bảng mục 3, đặc biệt O3 ≤ .... và tiêu chí SC theo cận dưới CI.
+2. C1: trần 48,41 và quy tắc "ước lượng điểm vượt trần ở 2 đợt liên tiếp".
+3. Mẫu đo `manual_sec`: 50 ảnh ngẫu nhiên toàn tập có đủ không.
 
-Ba cách hiểu để mentor chọn:
-- **(a) 3% là mức tăng cho phép so với CALIB** (nhóm đề xuất). Trần = 46,93 + 3 = **49,93 lỗi/100 GT** phần tự chấp nhận. Siết τ\* (× 0,85) khi cận trên CI > 49,93. Cận trên PILOT là 49,33, nên **không siết**. Biên chỉ còn 0,6 điểm, nên một lần spot-check xấu có thể kích hoạt siết.
-- **(b) 3% tuyệt đối trên toàn bộ vật thể.** Cần review khoảng 80% ảnh; O1 chỉ còn khoảng 20%.
-- **(c) Giữ 3% như đã viết.** Báo O4 "không đạt" kèm lý do (chất lượng pre-label), coi là kết quả âm được nghiệm thu theo Charter.
-
-Vòng siết đã cài trong `5_pilot.ipynb`. Trần sẽ được điền vào `production_audit.approved_ceiling_errors_per_100_gt` trong `results/calib/review_policy_config.json` khi mentor chốt; hiện là `null`.
-
-## 6. Hạn chế còn lại
-
-- EVAL đã được dùng để chọn công thức policy, nên số chính thức là PILOT.
-- ECE CALIB là số đo trên chính dữ liệu fit; số O3 hợp lệ là EVAL/PILOT.
-- Estimator: thời gian gán tay (`manual_sec`) đang đo trên ảnh trong hàng đợi review rồi nhân cho toàn tập. Ảnh trong hàng đợi đông vật thể hơn, nên % tiết kiệm thời gian có thể bị phóng đại. Cần bấm `manual_sec` trên mẫu ngẫu nhiên toàn tập.
-- KITTI (bổ sung, không tính đạt/trượt): ở 40% review, C bắt 64,64% lỗi trên PILOT-KITTI nhưng kém confidence thô trên EVAL-KITTI (63,98% so với 66,01%). ECE sau Platt tăng lên khoảng 0,33. Cần policy và hiệu chỉnh riêng nếu dùng cho KITTI.
-
-Sau khi mentor trả lời, Chi ghi số chốt vào `docs/decision_log.md` có ngày (WBS 1.1.4).
+ghi các mục tiêu đã chốt vào `docs/decision_log.md`.
