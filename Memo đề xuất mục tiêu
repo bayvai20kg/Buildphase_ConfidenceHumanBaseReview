@@ -38,7 +38,7 @@ Tên chính sách theo Charter: **A** = review 100%, **B** = confidence thô Σ(
 | O2 (kèm) | Lift trên mỗi vật thể = % lỗi bắt được / % vật thể được review | Báo, không đặt ngưỡng | Ngẫu nhiên = 1,00 | — | C 1,02 · đếm box 0,99 · oracle theo lỗi 1,12 (ở 40% ảnh) |
 | **SC** | Hiệu số error recall C − B ở cùng 30%, 40%, 50% ảnh | **C − B > 0** | B | Cận dưới CI 95% của C − B > 0 ở cả 3 mốc, trên PILOT | Ở 40%: C 59,36%, B 57,85% |
 | SC (kèm) | Hiệu số C − đếm box, kèm CI 95% | Báo, không đặt ngưỡng | Đếm box | — | Ở 40%: đếm box 58,74% |
-| **O3** | ECE của confidence sau Platt (cách tính ở dưới bảng) | **≤ 0,05**, và thấp hơn ECE thô | Confidence thô | ECE sau Platt trên PILOT ≤ 0,05 | Không dùng CALIB làm căn cứ, vì Platt fit trên chính CALIB |
+| **O3** | ECE của confidence sau Platt (cách tính ở dưới bảng) | **≤ ...**, và thấp hơn ECE thô | Confidence thô | ECE sau Platt trên PILOT ≤ 0,05 | Không dùng CALIB làm căn cứ, vì Platt fit trên chính CALIB |
 | **O4** | Lỗi lọt = lỗi / 100 vật thể GT trong phần tự chấp nhận, tại τ\* | **≤ 3** (giữ như Charter, theo phương án (c) mentor chọn) | Không review | Ước lượng điểm trên PILOT ≤ 3 | Phần tự chấp nhận 46,93; không review 48,49 |
 | O4 (phụ) | Lỗi còn lại trên toàn tập sau review = lỗi phần tự chấp nhận / tổng GT | Báo, không đặt ngưỡng | Không review | — | 19,71% so với 48,49% khi không review |
 | O4 (kèm) | Đường cong lỗi còn lại trên toàn tập theo % ảnh review, từ 0% đến 100%, cho C, đếm box và oracle | Báo | — | — | Để toàn tập ≤ 3% cần review 82,5% ảnh (C) hoặc 77,5% (oracle) |
