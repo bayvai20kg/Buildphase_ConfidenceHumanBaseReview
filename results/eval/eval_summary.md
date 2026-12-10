@@ -60,5 +60,3 @@ KITTI dùng ngân sách cố định cho phép thử chuyển miền. ECE từ 0
 | 50% | Chọn ngẫu nhiên (kỳ vọng) | 50,00 | — | — | — | — |
 
 ![Benchmark cùng ngân sách review](eval_fair_comparison.png)
-
-![Ví dụ kiểm tra ảnh KITTI](kitti_visual_check_val_002486.png)

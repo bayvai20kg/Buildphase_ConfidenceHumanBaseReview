@@ -325,7 +325,7 @@ Gọi $\mathcal{R}$ là nhánh Review (giả lập người sửa sạch $100\%$
 \end{itemize}
 
 \subsection{Kết quả Benchmark Công bằng ở Cùng \% Review (\texttt{results/eval/eval\_final\_report.json})}
-Ba chính sách A/B/C, baseline đếm box có confidence từ 0,10 và baseline chọn ngẫu nhiên được so ở cùng ngân sách. EVAL đã được dùng để chọn SUM. Với giao thức cũ, ablation SUM/v1 trên BDD là $58.31\%/56.90\%$ ở 40\% review. Bảng dưới dùng nhãn ghép 1--1 cho cả Platt và chấm lỗi. Số cuối của công thức đã khóa lấy từ PILOT-BDD.
+Ba chính sách A/B/C, baseline đếm box có confidence từ 0,10 và baseline chọn ngẫu nhiên được so ở cùng ngân sách. EVAL đã được dùng để chọn SUM. Bảng dưới dùng nhãn ghép 1--1 cho cả Platt và chấm lỗi. Số cuối của công thức đã khóa lấy từ PILOT-BDD.
 
 \begin{table}[H]
 \centering
@@ -377,26 +377,13 @@ chung)  & 40\% (600) — A (\texttt{raw})       & 66.01\% & 32.32\% & 75.31\% & 
 \textbf{Nhận xét chính trên \texttt{EVAL-BDD} (đối chiếu Memo WBS 1.1.3):}
 \begin{itemize}[leftmargin=1.5em, itemsep=0.15em]
     \item \textbf{SC và O3.} Ở 40\% review trên EVAL-BDD, C bắt $58.40\%$ lỗi, confidence thô $57.08\%$, Platt-only $57.16\%$, đếm box $58.16\%$ và chọn đều có kỳ vọng $40\%$. ECE giảm từ $0.1613$ xuống $0.0037$.
-    \item \textbf{Ngưỡng khóa từ CALIB.} Tại $\tau=9.77207914$, EVAL-BDD đưa 2.707/6.500 ảnh vào review, tự nhận $58.35\%$ số ảnh và bắt $60.12\%$ lỗi. Các ví dụ ảnh minh họa được tạo trước lần hiệu chỉnh lại.
+    \item \textbf{Ngưỡng khóa từ CALIB.} Tại $\tau=9.77207914$, EVAL-BDD đưa 2.707/6.500 ảnh vào review, tự nhận $58.35\%$ số ảnh và bắt $60.12\%$ lỗi.
 \end{itemize}
 
-\subsection{Báo cáo bổ sung trên \texttt{KITTI}: Domain Shift, Khác biệt Quy chuẩn Nhãn \& Khuyến nghị}
-Đúng theo Memo, \texttt{EVAL-KITTI} được báo cáo như \textbf{phát hiện mở rộng về chuyển miền, không tính đạt/trượt}. Trên KITTI, thứ tự đảo ngược thành $\text{A} > \text{B} > \text{C}$ ở cả $3$ mốc và $\operatorname{FinalLeak}$ gốc lên tới $94.57\%$ do $4$ nguyên nhân:
-\begin{enumerate}[leftmargin=1.6em, itemsep=0.15em]
-    \item \textbf{Khác quy chuẩn gán nhãn vật thể nhỏ:} KITTI không gán nhãn vật thể quá nhỏ ở xa ($h < 25\text{ px}$), trong khi model học từ BDD100K vẫn phát hiện tốt $\implies$ \textbf{$75.6\%$ tổng số FP trên KITTI} ($4{,}000 / 5{,}288$ box) là xe thật cao $< 25\text{ px}$. Nếu lọc đồng bộ $h \ge 25\text{ px}$, Precision gốc tăng $47.25\% \to \mathbf{64.97\%}$ và $\operatorname{AutoErrRate}$ @40\% giảm $74.76\% \to \mathbf{41.06\%}$.
-    \item \textbf{Khác định nghĩa lớp:} KITTI bỏ qua $5$ lớp BDD-only (model phát hiện thêm $2{,}647$ vật thể hợp lệ ngoài GT KITTI) và ánh xạ \texttt{Van} $\to$ \texttt{car} trong khi model BDD dễ đoán sang \texttt{truck}.
-    \item \textbf{Hiệu chỉnh xác suất trên miền mới.} Dùng Platt học trên BDD làm ECE của EVAL-KITTI tăng từ $0.2318$ lên $0.3325$.
-    \item \textbf{Khác mật độ vật thể:} Ảnh KITTI thưa hơn BDD ($\sim 9.9$ vs.\ $\sim 20.4$ box/ảnh), nên không thể dùng chung ngưỡng $\tau_{\text{BDD}}^* = 9.7721$.
-\end{enumerate}
-\textbf{Khuyến nghị cho miền mới (KITTI):} Không ép dùng chung một bộ Policy cho hai bộ dữ liệu khác hẳn quy chuẩn gán nhãn. Khi triển khai thật trên KITTI cần \textbf{(1) thiết kế Review Policy riêng} (tái hiệu chỉnh Platt, đặt $\tau$ riêng theo phân vị miền đích và đồng bộ cờ theo quy ước $h \ge 25\text{ px}$) hoặc \textbf{(2) fine-tune riêng model} trên dữ liệu KITTI. (Với model chưa fine-tune hiện tại, trần lý thuyết biết trước GT ở $40\%$ là $68.39\%$, nên mức $64\text{--}66\%$ đã tiệm cận trần.)
+\subsection{Báo cáo bổ sung trên \texttt{KITTI}}
+EVAL-KITTI gồm 1.500 ảnh và chỉ chấm trên 5 lớp chung. Kết quả được dùng để khảo sát chuyển miền. Ở cùng ngân sách 40\% review, confidence thô bắt $66.01\%$ lỗi, Platt-only bắt $65.33\%$ và C bắt $63.98\%$. Các giá trị được tính bằng nhãn ghép 1--1 và tham số Platt khóa từ CALIB-BDD.
 
-\IfFileExists{kitti_visual_check_val_002486.png}{
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=\textwidth]{kitti_visual_check_val_002486.png}
-    \caption{Minh họa trực quan trên \texttt{kitti\_val\_002486.png} (\texttt{Policy final}, $S_C=7.00$, top $10.1\%$ KITTI): $2$ biển báo \texttt{BDD-only} bị loại khỏi chấm điểm (xanh lơ nét đứt), $4$ box \texttt{FP<25px} (đỏ) là xe xa không có trong GT KITTI, và $1$ lỗi \texttt{WrongCls} (\texttt{Van} $\to$ \texttt{truck}).}
-\end{figure}
-}{}
+Baseline trước review có 9.595 lỗi trên 10.089 vật thể GT, tương đương $95.10$ lỗi/100 GT. Dùng Platt học trên BDD làm ECE trên EVAL-KITTI tăng từ $0.2318$ lên $0.3325$. KITTI dùng ngân sách review cố định trong phép thử bổ sung này.
 
 % ==============================================================================
 \section{Kết quả Hold-out \texttt{PILOT} (8,000 Ảnh), Spot-check 5\% \& Estimator CVAT}

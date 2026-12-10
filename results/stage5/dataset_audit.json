@@ -1,0 +1,181 @@
+{
+  "zip": "bdd-stage5.zip",
+  "bytes": 2473975227,
+  "zip_sha256": "45d49b4099aab4006d1837ffd9ca7a0edc1b9f594bb64fc612495b067a721361",
+  "manifest_sha256": "e7c48e1e476b71231707e301299fc8cd537a4d8ccd9cf33ff96fb94d6d067362",
+  "partitions": {
+    "train": 40702,
+    "val": 2000,
+    "calib": 4000,
+    "eval": 8000,
+    "pilot": 8000
+  },
+  "overlaps": {
+    "train_vs_val": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "train_vs_calib": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "train_vs_eval": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "train_vs_pilot": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "val_vs_calib": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "val_vs_eval": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    },
+    "val_vs_pilot": {
+      "id": 0,
+      "prefix": 0,
+      "file_sha256": 0,
+      "rgb_sha256": 0,
+      "phash_distance_le_4_pairs": 0
+    }
+  },
+  "selection": {
+    "seed": 42,
+    "partition_counts": {
+      "train": 40702,
+      "val": 2000
+    },
+    "frozen_counts": {
+      "calib": 4000,
+      "eval": 8000,
+      "pilot": 8000
+    },
+    "sources": {
+      "stage4_train": 9702,
+      "stage4_val": 188,
+      "new_bdd_val": 1812,
+      "new_bdd_train": 31000
+    },
+    "rejected": {
+      "stage4_train_phash_le_4": 1,
+      "stage4_val_prefix": 12,
+      "new_val_phash_le_4": 1,
+      "new_train_phash_le_4": 69,
+      "new_train_sha256": 1
+    },
+    "boxes_by_class": {
+      "train": {
+        "traffic light": 96322,
+        "traffic sign": 130892,
+        "car": 392503,
+        "person": 38606,
+        "bus": 5088,
+        "truck": 16786,
+        "rider": 979,
+        "bike": 1526,
+        "motor": 920,
+        "train": 57
+      },
+      "val": {
+        "traffic sign": 6591,
+        "traffic light": 4714,
+        "car": 19601,
+        "rider": 47,
+        "motor": 64,
+        "person": 2002,
+        "bus": 252,
+        "truck": 776,
+        "bike": 57,
+        "train": 2
+      }
+    },
+    "historical_train_screened": 1800,
+    "checks": [
+      "normalized ID",
+      "BDD filename prefix across splits",
+      "file SHA-256",
+      "RGB pixel SHA-256",
+      "64-bit DCT pHash Hamming distance <= 4"
+    ],
+    "cross_split_matches": {
+      "train_vs_val": 0,
+      "train_vs_frozen": 0,
+      "val_vs_frozen": 0
+    },
+    "stage4_manifest_sha256": "d5413359213987829557655c9ea68ff0633ab3625147fd14aa2ea09d8cef2f08"
+  },
+  "verified_box_counts_by_class_id": {
+    "train": {
+      "7": 96322,
+      "8": 130892,
+      "2": 392503,
+      "0": 38606,
+      "3": 5088,
+      "4": 16786,
+      "1": 979,
+      "5": 1526,
+      "6": 920,
+      "9": 57
+    },
+    "val": {
+      "8": 6591,
+      "7": 4714,
+      "2": 19601,
+      "1": 47,
+      "6": 64,
+      "0": 2002,
+      "3": 252,
+      "4": 776,
+      "5": 57,
+      "9": 2
+    }
+  },
+  "images_with_class_by_class_id": {
+    "train": {
+      "8": 33041,
+      "2": 40219,
+      "7": 21866,
+      "0": 11334,
+      "3": 4292,
+      "4": 10663,
+      "1": 932,
+      "5": 1275,
+      "6": 839,
+      "9": 50
+    },
+    "val": {
+      "1": 42,
+      "2": 1975,
+      "6": 53,
+      "7": 1063,
+      "8": 1625,
+      "0": 581,
+      "3": 200,
+      "4": 498,
+      "5": 48,
+      "9": 2
+    }
+  }
+}

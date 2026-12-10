@@ -1,10 +1,13 @@
-"""Matched CVAT trials for manual annotation and prelabel review."""
+"""Assign blank CVAT jobs and report manual annotation time."""
 
 import random
 import uuid
 from datetime import datetime
 
 from review_demo import cvat_workflow
+
+
+OPERATION_FIELDS = ("added", "updated", "deleted")
 
 
 TIMING_SESSIONS_DDL = """
@@ -39,24 +42,20 @@ def plan(conn, parent, batch, config, reviewers):
         raise ValueError(f"Cần ít nhất {group_count} ảnh để chia {group_count} nhóm.")
     random.Random(f"timing:{parent}").shuffle(images)
     children = []
-    for index in range(group_count):
+    for index, reviewer in enumerate(reviewers):
         subset = images[index::group_count]
-        for offset, method in enumerate(("manual", "review")):
-            reviewer = reviewers[(index + offset) % group_count]
-            child = uuid.uuid4().hex
-            title = "Gán từ đầu" if method == "manual" else "Review prelabel"
-            conn.execute("INSERT INTO batches VALUES(?,?,?,?)",
-                         (child, f'{batch["name"]} · {title} · nhóm {index + 1}', batch["source"], batch["rate"]))
-            conn.executemany("""
-                INSERT INTO tasks(id,batch,name,image,mime,w,h,preds,gt,risk,flags,route,errors)
-                SELECT ?,?,name,image,mime,w,h,CASE WHEN ?='manual' THEN '[]' ELSE preds END,
-                       'null',risk,flags,'review','null'
-                FROM tasks WHERE id=?
-            """, [(f"{child}-{i:04d}", child, method, original) for i, original in enumerate(subset)])
-            cvat_workflow.plan(conn, child, {**config, "users": [reviewer]})
-            conn.execute("INSERT INTO timing_sessions VALUES(?,?,?,?,?)",
-                         (parent, child, reviewer, method, str(index + 1)))
-            children.append(child)
+        child = uuid.uuid4().hex
+        conn.execute("INSERT INTO batches VALUES(?,?,?,?)",
+                     (child, f'{batch["name"]} · Gán từ đầu · nhóm {index + 1}', batch["source"], batch["rate"]))
+        conn.executemany("""
+            INSERT INTO tasks(id,batch,name,image,mime,w,h,preds,gt,risk,flags,route,errors)
+            SELECT ?,?,name,image,mime,w,h,'[]','null',risk,flags,'review','null'
+            FROM tasks WHERE id=?
+        """, [(f"{child}-{i:04d}", child, original) for i, original in enumerate(subset)])
+        cvat_workflow.plan(conn, child, {**config, "users": [reviewer]})
+        conn.execute("INSERT INTO timing_sessions VALUES(?,?,?,'manual',?)",
+                     (parent, child, reviewer, str(index + 1)))
+        children.append(child)
     return children
 
 
@@ -71,8 +70,8 @@ def _analytics_after_completion(job_updated, events_synced):
 
 def status(conn, parent):
     sessions = conn.execute("""
-        SELECT batch, reviewer, method, subset FROM timing_sessions WHERE parent=?
-        ORDER BY subset,method
+        SELECT batch, reviewer, method, subset FROM timing_sessions
+        WHERE parent=? AND method='manual' ORDER BY subset
     """, (parent,)).fetchall()
     if not sessions:
         return None
@@ -84,10 +83,16 @@ def status(conn, parent):
         first = jobs[0]
         completed = sum(j["returned"] for j in jobs)
         timed = {}
+        operations = None
         for job in jobs:
             for name, activity in job["activity"].items():
                 if activity.get("milliseconds", 0):
                     timed[name] = timed.get(name, 0) + activity["milliseconds"]
+                if name == row["reviewer"]:
+                    if operations is None:
+                        operations = dict.fromkeys(OPERATION_FIELDS, 0)
+                    for field in OPERATION_FIELDS:
+                        operations[field] += activity.get(field, 0)
         valid = (completed == len(jobs) and all(j["assignee"] == row["reviewer"] for j in jobs)
                  and _analytics_after_completion(first["updated"], group["events_synced"]))
         seconds = timed[row["reviewer"]] / 1000 if valid and set(timed) == {row["reviewer"]} else None
@@ -96,17 +101,12 @@ def status(conn, parent):
             "images": len(jobs), "completed": completed, "state": first["state"],
             "job_url": first["url"], "seconds": seconds,
             "seconds_per_image": seconds / len(jobs) if seconds is not None else None,
+            "operations": operations if valid else None,
             "error": snapshot["error"] or group["events_error"] or (
                 "Analytics ghi nhận nhiều người làm trên job này." if set(timed) - {row["reviewer"]} else None),
         })
-    totals = {}
-    for method in ("manual", "review"):
-        arm = [e for e in entries if e["method"] == method]
-        images = sum(e["images"] for e in arm)
-        seconds = sum(e["seconds"] for e in arm) if all(e["seconds"] is not None for e in arm) else None
-        totals[method] = {"images": images, "completed": sum(e["completed"] for e in arm),
-                          "seconds": seconds, "seconds_per_image": seconds / images if seconds is not None else None}
-    manual = totals["manual"]["seconds"]
-    review = totals["review"]["seconds"]
-    rate = (1 - review / manual) * 100 if manual and review is not None else None
-    return {"sessions": entries, "totals": totals, "time_saved_pct": rate}
+    images = sum(e["images"] for e in entries)
+    seconds = sum(e["seconds"] for e in entries) if all(e["seconds"] is not None for e in entries) else None
+    total = {"images": images, "completed": sum(e["completed"] for e in entries), "seconds": seconds,
+             "seconds_per_image": seconds / images if seconds is not None else None}
+    return {"sessions": entries, "totals": {"manual": total}}

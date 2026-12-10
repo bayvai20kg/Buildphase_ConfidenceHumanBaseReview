@@ -16,6 +16,7 @@ dataset/pilot/*
 !dataset/pilot/annotations_bdd10.json
 results/pilot/cvat_upload_100_images/
 dataset/bdd_remaining_det/
+dataset/train_expanded/
 dataset/labels/
 kaggle_upload/
 dataset/bdd100k/

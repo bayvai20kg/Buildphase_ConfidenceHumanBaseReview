@@ -70,11 +70,21 @@ Mẫu QA trên PILOT-BDD gồm 191 ảnh, 1.485 lỗi và 3.188 vật thể chu�
 4. Chạy `python scripts/build_pilot_estimator.py` để đóng gói mẫu ngẫu nhiên BDD đúng với COCO. Ghi thời gian thực vào CSV review và CSV spot-check. Nếu dùng giả định về thời gian, estimator ghi nguồn giả định trong kết quả.
 5. Khi sửa hàm dùng chung trong `scripts/`, chạy `python scripts/sync_review_notebooks.py` để cập nhật các notebook Kaggle độc lập. Chạy `python -m unittest discover -s tests` để kiểm tra hồi quy.
 
+### F. Dữ liệu train bổ sung
+
+Chạy `python -m scripts.prepare_train_expansion` từ thư mục dự án để chuẩn bị mặc định 4.000 ảnh BDD mới, một nửa chọn theo điểm cảnh khó và một nửa phân tầng theo scene, weather, timeofday. Nguồn ảnh mới là phần BDD train còn lại. Ảnh train cũ đủ điều kiện được trộn lại, validation giữ bộ 200 ảnh hiện hành.
+
+Script lọc tên ảnh và tiền tố ID với validation, CALIB, EVAL, PILOT. Nội dung ảnh được kiểm tra bằng SHA-256 tệp, SHA-256 pixel RGB và perceptual hash với khoảng cách Hamming tối đa 4. Bộ xuất nằm ở `dataset/train_expanded/`, gồm `images/`, `labels/`, `data.yaml`, `manifest.json`, `leakage_report.json`. Gói upload Kaggle nằm ở `kaggle_upload/bdd-train-expanded.zip`. Số lượng sau lọc và thống kê loại ảnh được ghi trong báo cáo. Có thể đổi số ảnh bằng `--new-images` và dùng `--out`, `--zip` cho một lần chuẩn bị khác.
+
+Để bổ sung vào một tập mở rộng đã có, dùng `--base-expanded dataset/train_expanded` cùng đường dẫn `--out` và `--zip` mới. Lúc này `--new-images` là số ảnh thêm trong lần chạy. Script kiểm tra lại tập gốc, giữ nguyên các cặp ảnh và nhãn, rồi lọc ảnh mới cả với các ảnh train đã giữ. Báo cáo phân biệt số ảnh thêm lần này (`new_images_this_run`) và số ảnh bổ sung tích lũy (`new_images`).
+
+Tiền tố ID là phép lọc thận trọng theo tên tệp, chưa được xác nhận bằng metadata video. Perceptual hash có thể bỏ sót ảnh gần trùng. Checkpoint hiện có đã học tập train gốc. EVAL và PILOT đã được xem kết quả, nên một đánh giá cuối độc lập cho vòng phát triển mới cần thêm holdout mới.
+
 ## 3. Cấu trúc thư mục chính
 
-* [workflow/](workflow/) — `mermaid-diagram.svg`, `workflow_final.png`, `work_flow.md`, `review_guideline.md`, `mentor.webp`
+* [workflow/](workflow/) — `mermaid-diagram.svg`, `work_flow.md`, `review_guideline.md`, `mentor.webp`
 * [results/calib/](results/calib/) — `calibration_summary_platt.json`, `review_policy_config.json`, `reliability_diagram_platt.png`, `calib_cache.json`
-* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`, `kitti_visual_check_val_002486.png`, `visual_rejected/`
+* [results/eval/](results/eval/) — `eval_cache.json`, `eval_final_report.json`, `eval_summary.md`, `eval_fair_comparison.png`
 * [kaggle/](kaggle/) — `1_train_640.ipynb`, `2_train_1280_refine.ipynb`, `3_calib.ipynb`, `4_eval.ipynb`, `5_pilot.ipynb`, `bdd.yaml`
 * [scripts/](scripts/) — `prepare_remaining_bdd.py`, `prepare_datasets_22k.py`, `verify_dataset.py`, `build_pilot_estimator.py`
 * [docs/m29_full_technical_report.tex](docs/m29_full_technical_report.tex) — Báo cáo kỹ thuật LaTeX đầy đủ (Overleaf-ready)

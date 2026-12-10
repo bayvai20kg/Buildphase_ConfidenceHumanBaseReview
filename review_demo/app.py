@@ -39,7 +39,9 @@ def poll_cvat(stop):
         with closing(db()) as conn:
             batches = [row[0] for row in conn.execute("""
                 SELECT DISTINCT g.batch FROM cvat_groups g JOIN cvat_batches b ON b.batch=g.batch
-                WHERE b.url<>'' ORDER BY g.batch""")]
+                WHERE b.url<>'' AND NOT EXISTS (
+                    SELECT 1 FROM timing_sessions s WHERE s.batch=g.batch AND s.method='review'
+                ) ORDER BY g.batch""")]
         for bid in batches:
             if stop.is_set():
                 return
@@ -74,6 +76,7 @@ def db():
 def schema(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, name TEXT, source TEXT, rate INTEGER);
+    CREATE TABLE IF NOT EXISTS deleted_defaults (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, batch TEXT REFERENCES batches, name TEXT,
       image BLOB, mime TEXT, w INTEGER, h INTEGER, preds TEXT, gt TEXT, risk REAL, flags TEXT,
       route TEXT, errors TEXT, labels TEXT, reviewer TEXT, seconds INTEGER, saved TEXT, revision INTEGER DEFAULT 0);
@@ -113,9 +116,15 @@ def initialize():
     with closing(db()) as conn, conn:
         conn.execute("PRAGMA journal_mode=WAL")
         schema(conn)
-        if not conn.execute("SELECT 1 FROM batches WHERE source='sample'").fetchone():
+        if not conn.execute("""
+            SELECT 1 FROM batches WHERE source='sample'
+            UNION ALL SELECT 1 FROM deleted_defaults WHERE id='sample'
+        """).fetchone():
             insert_batch(conn, "sample", "DEMO · 20 ảnh mẫu", "sample", 15, sample.items())
-        if conn.execute("SELECT 1 FROM batches WHERE id='pilot' OR id LIKE 'pilot-gt-715-%'").fetchone():
+        if conn.execute("""
+            SELECT 1 FROM batches WHERE id='pilot' OR id LIKE 'pilot-gt-715-%'
+            UNION ALL SELECT 1 FROM deleted_defaults WHERE id='pilot'
+        """).fetchone():
             return
         cache_path = ROOT / "results/pilot/pilot_cache.json"
         if not cache_path.is_file():
@@ -153,6 +162,47 @@ def batches():
                          "link_url": config["link_url"] if config["enabled"] else None, "lite": config["lite"],
                          "gt_cross_available": bool(config["enabled"] and config["org"]),
                          "timing_available": bool(config["enabled"] and config["org"] and not config["lite"])}}
+
+
+@app.delete("/api/batches/{bid}")
+def delete_batch(bid: str):
+    # Serialize deletion with CVAT sync so an in-flight dispatch can finish before cleanup.
+    with cvat_workflow.lock, closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM batches WHERE id=?", (bid,)).fetchone():
+            raise HTTPException(404, "Không tìm thấy lô ảnh.")
+        if conn.execute("""
+            SELECT 1 FROM gt_cross_runs WHERE ? IN (batch_a, batch_b)
+            UNION ALL SELECT 1 FROM gt_cross_adjudications WHERE batch=?
+            UNION ALL SELECT 1 FROM timing_sessions WHERE batch=?
+        """, (bid, bid, bid)).fetchone():
+            raise HTTPException(409, "Chọn lô chính để xóa lượt được tạo từ lô đó.")
+
+        children = conn.execute("""
+            SELECT batch_a FROM gt_cross_runs WHERE parent=?
+            UNION SELECT batch_b FROM gt_cross_runs WHERE parent=?
+            UNION SELECT batch FROM gt_cross_adjudications WHERE parent=?
+            UNION SELECT batch FROM timing_sessions WHERE parent=?
+        """, (bid, bid, bid, bid))
+        batch_ids = (bid, *(row[0] for row in children))
+        slots = ",".join("?" for _ in batch_ids)
+        image_ids = f"SELECT id FROM tasks WHERE batch IN ({slots})"
+
+        conn.execute("DELETE FROM gt_cross_images WHERE original IN (SELECT id FROM tasks WHERE batch=?)", (bid,))
+        conn.execute("DELETE FROM gt_cross_adjudications WHERE parent=?", (bid,))
+        conn.execute("DELETE FROM gt_cross_runs WHERE parent=?", (bid,))
+        conn.execute("DELETE FROM timing_sessions WHERE parent=?", (bid,))
+        for table in ("events", "cvat_jobs", "cvat_gt_references"):
+            conn.execute(f"DELETE FROM {table} WHERE task IN ({image_ids})", batch_ids)
+        for table in ("cvat_groups", "cvat_batches", "tasks"):
+            conn.execute(f"DELETE FROM {table} WHERE batch IN ({slots})", batch_ids)
+        conn.execute(f"DELETE FROM batches WHERE id IN ({slots})", batch_ids)
+
+        if bid == "sample":
+            conn.execute("INSERT OR IGNORE INTO deleted_defaults VALUES ('sample')")
+        elif bid == "pilot" or bid.startswith("pilot-gt-715-"):
+            conn.execute("INSERT OR IGNORE INTO deleted_defaults VALUES ('pilot')")
+    return {"id": bid}
 
 
 def public_task(row):
@@ -350,6 +400,7 @@ def gt_reviewers():
 
 
 @app.post("/api/batches/{bid}/timing", status_code=202)
+@app.post("/api/batches/{bid}/timing/manual", status_code=202)
 def create_timing(bid: str, body: dict, background: BackgroundTasks):
     config = cvat_settings()
     if config["lite"]:
@@ -392,7 +443,7 @@ def timing_status(bid: str):
 @app.post("/api/batches/{bid}/timing/sync", status_code=202)
 def sync_timing(bid: str, background: BackgroundTasks):
     with closing(db()) as conn:
-        children = conn.execute("SELECT batch FROM timing_sessions WHERE parent=?", (bid,)).fetchall()
+        children = conn.execute("SELECT batch FROM timing_sessions WHERE parent=? AND method='manual'", (bid,)).fetchall()
     if not children:
         raise HTTPException(404, "Lô chưa được giao để đo thời gian.")
     for child in children:
@@ -406,10 +457,12 @@ def export_timing(bid: str):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     fields = ("reviewer", "method", "subset", "images", "completed", "seconds", "seconds_per_image", "job_url")
-    writer.writerow(fields)
+    writer.writerow([*fields, *(f"boxes_{key}" for key in timing_study.OPERATION_FIELDS)])
     for session in result["sessions"]:
-        writer.writerow(csv_cells([session[key] for key in fields]))
-    return csv_response(output, filename="timing-manual-vs-review.csv")
+        operations = session["operations"] or {}
+        writer.writerow(csv_cells([*(session[key] for key in fields),
+                                   *(operations.get(key) for key in timing_study.OPERATION_FIELDS)]))
+    return csv_response(output, filename="timing-manual.csv")
 
 
 @app.post("/api/batches/{bid}/gt-cross", status_code=202)

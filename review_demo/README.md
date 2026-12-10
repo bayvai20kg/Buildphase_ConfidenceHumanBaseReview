@@ -77,13 +77,11 @@ CVAT Lite theo dõi tiến độ qua API. Thời lượng làm việc, tài kho�
 4. Khi cả hai lượt đã nộp, bấm **Chọn người phân xử** và chọn một Worker khác A và B. Job C chỉ chứa ảnh bất đồng. Trong CVAT, các lớp có tiền tố **A -** và **B -** hiển thị box tham chiếu; người phân xử sửa các box mang lớp chuẩn rồi chọn **Finish the job**.
 5. **Tải báo cáo GT** xuất nhãn A, B và nhãn chuẩn đã được phân xử. Các box tham chiếu bị loại khỏi kết quả C. Nếu A/B thay đổi sau khi giao C, ảnh được đánh dấu để kiểm tra lại. Báo cáo độc lập với GT gốc và gói fine-tune.
 
-## 4. Đo thời gian gán nhãn từ đầu và review
+## 4. Gán nhãn từ đầu
 
 1. Kết nối mini web ở chế độ `Custom` tới máy CVAT có Analytics. Nạp ảnh cùng manifest prelabel, đặt nguồn **PILOT** nếu dùng tập Pilot.
-2. Chọn lô chưa giao, bấm **Đo thời gian gán nhãn / review** và chọn hai hoặc ba Worker. Với ba người, A gán từ đầu nhóm 1 và review nhóm 3, B gán từ đầu nhóm 2 và review nhóm 1, C gán từ đầu nhóm 3 và review nhóm 2. Với hai người, A gán từ đầu nhóm 1 và review nhóm 2, B làm ngược lại. Giữ cùng bộ lớp và quy tắc làm nhãn.
-3. Hoàn tất từng job trong CVAT bằng **Finish the job**. Ở **Thống kê**, xem thời gian CVAT Analytics, giây trên một ảnh và tải CSV. Mini web tính tiết kiệm thời gian sau khi đủ bốn hoặc sáu job và có thời gian làm việc của đúng người được giao.
-
-Hai phương pháp dùng đúng cùng tập ảnh, một lần cho mỗi phương pháp. Job gán từ đầu chỉ nhận ảnh và danh sách lớp. Job review nhận prelabel, còn GT gốc dùng để đối chiếu và nằm ngoài hai job. Báo cáo dùng thời gian hoạt động theo job, với số giây mỗi ảnh là thời gian job chia số ảnh đã hoàn tất.
+2. Chọn lô chưa giao, bấm **Gán nhãn từ đầu** và chọn hai hoặc ba Worker. Mini web chia đều ảnh thành các nhóm. Mỗi người nhận một job chứa ảnh và danh sách lớp để gán nhãn từ đầu.
+3. Hoàn tất từng job trong CVAT bằng **Finish the job**. Ở **Thống kê**, xem thời gian CVAT Analytics, giây trên một ảnh và tải CSV. Báo cáo dùng thời gian hoạt động của đúng người được giao, với số giây mỗi ảnh là thời gian job chia số ảnh đã hoàn tất.
 
 ## 5. Dữ liệu thực và chống leakage
 

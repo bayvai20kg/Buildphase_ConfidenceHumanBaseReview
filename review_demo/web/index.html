@@ -3,7 +3,13 @@
 <body>
 <header><div class="brand"><span class="mark">M</span><strong>M29</strong><span class="brandline"></span>Review Studio</div><nav><button id="workspace" class="active">Không gian review</button><button id="dashboard">Thống kê</button></nav><button id="openImport" class="import">＋ Nạp dữ liệu</button></header>
 <main>
-<div class="heading"><div><p class="eyebrow">CONFIDENCE-BASED HUMAN REVIEW</p><h1 id="title">Kiểm duyệt ảnh</h1></div><label class="dataset">Lô dữ liệu <select id="batches"></select></label></div>
+<div class="heading">
+ <div><p class="eyebrow">CONFIDENCE-BASED HUMAN REVIEW</p><h1 id="title">Kiểm duyệt ảnh</h1></div>
+ <div class="batch-controls">
+  <label class="dataset">Lô dữ liệu <select id="batches"></select></label>
+  <button id="deleteBatch" class="delete-batch" type="button" disabled>Xóa lô</button>
+ </div>
+</div>
 <div id="notice" role="status" hidden></div>
 <section class="panel dispatch" aria-labelledby="dispatchTitle">
   <div><h2 id="dispatchTitle">Chia task CVAT</h2><p id="dispatchInfo" class="hint" role="status"></p></div>
@@ -16,7 +22,7 @@
     <button id="practiceDispatch">Chia thử cho 3 người</button>
     <button id="liveDispatch" class="primary">Giao job trên CVAT</button>
     <button id="gtCrossDispatch" hidden>Check GT chéo A/B</button>
-    <button id="timingDispatch" hidden>Đo thời gian gán nhãn / review</button>
+    <button id="timingDispatch" hidden>Gán nhãn từ đầu</button>
   </div>
   <fieldset id="cvatReviewerPicker" hidden><legend>Người nhận job</legend><div id="cvatReviewers"></div></fieldset>
 </section>
@@ -34,9 +40,9 @@
 </section>
 <section id="stats" hidden>
 <section id="timingPanel" class="panel cvat-panel" hidden>
- <div class="sectionHead"><div><h2>Gán nhãn từ đầu và review prelabel</h2><p id="timingSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="timingSync">Đồng bộ</button><a id="timingReport" download>Tải CSV thời gian</a></div></div>
+ <div class="sectionHead"><div><h2>Gán nhãn từ đầu</h2><p id="timingSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="timingSync">Đồng bộ</button><a id="timingReport" download>Tải CSV thời gian</a></div></div>
  <div id="timingTotals" class="members"></div>
- <div class="tableScroll"><table><thead><tr><th>Job</th><th>Người review</th><th>Nhóm ảnh</th><th>Ảnh hoàn tất</th><th>Thời gian CVAT</th><th>Giây / ảnh</th></tr></thead><tbody id="timingRows"></tbody></table></div>
+ <div class="tableScroll"><table><thead><tr><th>Job</th><th>Người gán nhãn</th><th>Nhóm ảnh</th><th>Ảnh hoàn tất</th><th>Thời gian CVAT</th><th>Giây / ảnh</th><th scope="col">Thao tác (thêm / sửa / xóa box)</th></tr></thead><tbody id="timingRows"></tbody></table></div>
 </section>
 <section id="gtCrossPanel" class="panel cvat-panel" hidden>
  <div class="sectionHead"><div><h2>Check GT chéo A/B</h2><p id="gtCrossSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="gtCrossSync">Đồng bộ</button><button id="gtAdjudicate" hidden>Chọn người phân xử</button><a id="gtCrossReport" download>Tải báo cáo GT</a></div></div>
@@ -58,12 +64,11 @@
  <button class="primary" id="gtCrossSubmit">Giao hai job độc lập</button>
 </form></dialog>
 <dialog id="timingDialog"><form id="timingForm">
- <div class="sectionHead"><h2>Giao hai lượt đo thời gian</h2><button type="button" id="timingClose" aria-label="Đóng">×</button></div>
+ <div class="sectionHead"><h2>Giao job gán nhãn từ đầu</h2><button type="button" id="timingClose" aria-label="Đóng">×</button></div>
  <p id="timingCount" class="hint"></p>
- <label>Người review A<select id="timingReviewerA" required></select></label>
- <label>Người review B<select id="timingReviewerB" required></select></label>
- <label id="timingReviewerCLabel" hidden>Người review C<select id="timingReviewerC"></select></label>
- <p id="timingOrder" class="hint"></p>
+ <label>Người gán nhãn A<select id="timingReviewerA" required></select></label>
+ <label>Người gán nhãn B<select id="timingReviewerB" required></select></label>
+ <label id="timingReviewerCLabel" hidden>Người gán nhãn C<select id="timingReviewerC"></select></label>
  <p id="timingFormStatus" class="err" role="status"></p>
  <button class="primary" id="timingSubmit">Giao job trên CVAT</button>
 </form></dialog>

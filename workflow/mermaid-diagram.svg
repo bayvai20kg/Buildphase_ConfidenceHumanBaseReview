@@ -19,14 +19,14 @@
 <rect x="84" y="177" width="61.2" height="22" rx="4" fill="#202024" stroke="#38BDF8" stroke-width="1" /><text x="114.6" y="192" text-anchor="middle" font-size="11.5" font-weight="600" fill="#38BDF8">STEP 2</text>
 <text x="157.2" y="193" font-size="14" font-weight="600" fill="#F4F4F5">Pre-label Model &amp; Calibration (trên CALIB 4k)</text>
 <text x="86" y="220" font-size="12.5" font-weight="400" fill="#D4D4D8">• Pre-labeler: YOLOv11l Finetuned 1280px Stage 3 (mAP50-95 = 0.2981, đối chứng YOLOv12l)</text>
-<text x="86" y="240" font-size="12.5" font-weight="400" fill="#D4D4D8">• Platt Scaling: T* = 0.7059, b* = +0.9618  |  ECE: 0.1756 -&gt; 0.0055 (CALIB), 0.0046 (EVAL-BDD)</text>
+<text x="86" y="240" font-size="12.5" font-weight="400" fill="#D4D4D8">• Platt T* = 0.6650, b* = +0.8718 | ECE CALIB 0.0029 (in-sample), EVAL-BDD 0.0037</text>
 </g>
 <g><rect x="70" y="306" width="740" height="126" rx="8" fill="#27272A" stroke="#FBBF24" stroke-width="1.3" />
 <rect x="84" y="317" width="61.2" height="22" rx="4" fill="#202024" stroke="#FBBF24" stroke-width="1" /><text x="114.6" y="332" text-anchor="middle" font-size="11.5" font-weight="600" fill="#FBBF24">STEP 3</text>
 <text x="157.2" y="333" font-size="14" font-weight="600" fill="#F4F4F5">Chấm điểm Rủi ro 5 Cờ (Expected Error Risk Policy)</text>
 <text x="86" y="360" font-size="12.5" font-weight="400" fill="#D4D4D8">• 5 cờ: low_conf (1-p_cal) · tiny (&lt;225 px²) · overlap (IoU&gt;0.55/0.70) · n_low [0.10-0.25) · rare_class</text>
 <text x="86" y="380" font-size="12.5" font-weight="400" fill="#D4D4D8">• Tổng lỗi kỳ vọng:  risk_score = sum(1 - p_cal) + 0.35·n_low + 0.30·n_tiny + 0.50·n_ov + 0.40·n_rare</text>
-<text x="86" y="400" font-size="12.5" font-weight="400" fill="#D4D4D8">• Tách 2 luồng theo ngưỡng cắt τ* (hoặc top-K% Review Budget)</text>
+<text x="86" y="400" font-size="12.5" font-weight="400" fill="#D4D4D8">• Ngưỡng khóa từ CALIB τ* = 9.77207914 | Top-K% để so sánh cùng ngân sách</text>
 </g>
 <g><rect x="70" y="492" width="345" height="64" rx="8" fill="#27272A" stroke="#FB7185" stroke-width="1.3" /><text x="242.5" y="519" text-anchor="middle" font-size="13.5" font-weight="600" fill="#FB7185">Nhánh Review (CVAT)</text><text x="242.5" y="540" text-anchor="middle" font-size="12" font-weight="400" fill="#D4D4D8">risk_score &gt;= τ*  (kèm Reason Tags 5 cờ)</text></g>
 <g><rect x="465" y="492" width="345" height="64" rx="8" fill="#27272A" stroke="#34D399" stroke-width="1.3" /><text x="637.5" y="519" text-anchor="middle" font-size="13.5" font-weight="600" fill="#34D399">Nhánh Auto-Accept (Pass)</text><text x="637.5" y="540" text-anchor="middle" font-size="12" font-weight="400" fill="#D4D4D8">risk_score &lt; τ*  (tự động chấp nhận)</text></g>
@@ -41,7 +41,7 @@
 <rect x="84" y="793" width="61.2" height="22" rx="4" fill="#202024" stroke="#38BDF8" stroke-width="1" /><text x="114.6" y="808" text-anchor="middle" font-size="11.5" font-weight="600" fill="#38BDF8">STEP 5</text>
 <text x="157.2" y="809" font-size="14" font-weight="600" fill="#F4F4F5">Đo Số liệu Báo cáo cuối &amp; Pilot CVAT (trên PILOT 8k)</text>
 <text x="86" y="836" font-size="12.5" font-weight="400" fill="#D4D4D8">• Áp đúng 1 Policy final duy nhất (KHÔNG chỉnh sửa Policy nữa)</text>
-<text x="86" y="856" font-size="12.5" font-weight="400" fill="#D4D4D8">• Xuất báo cáo số liệu cuối (BDD &amp; KITTI 5 class chung) + đo mẫu Spot-check 5% (Wald CI 95%)</text>
+<text x="86" y="856" font-size="12.5" font-weight="400" fill="#D4D4D8">• Báo cáo BDD tại ngưỡng khóa, KITTI top-40% | Spot-check 5%, CI 95% theo cụm ảnh</text>
 <text x="86" y="876" font-size="12.5" font-weight="400" fill="#D4D4D8">• Người thật bấm giờ CVAT trên mẫu 10–100 ảnh -&gt; Estimator (phút công, số người, MAPE)</text>
 <text x="86" y="896" font-size="12.5" font-weight="400" fill="#D4D4D8">• (Mở rộng Production sau triển khai: vượt trần lỗi lọt -&gt; siết τ*)</text>
 </g>

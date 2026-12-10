@@ -1,0 +1,137 @@
+{
+  "split": "original Stage 4 validation",
+  "images": 200,
+  "instances": 3677,
+  "manifest_sha256": "d5413359213987829557655c9ea68ff0633ab3625147fd14aa2ea09d8cef2f08",
+  "checkpoint_sha256": {
+    "stage4": "5550eb03a92628b7faebe136fc0ce57f41ce3ef5f6310486dd357e6fc3a9482d",
+    "stage5": "99014bbcaba2fb55cdcede9bde83f507277ebeacf4b5af505c7a7718594793af"
+  },
+  "stage5_checkpoint_epoch": 3,
+  "archives": {
+    "stage4": "yolo11l_stage4_20261208_171938Z_results.zip",
+    "stage5": "stage5-session.zip"
+  },
+  "settings": {
+    "sahi": "0.14.2",
+    "ultralytics": "8.4.210",
+    "gpu": "NVIDIA GeForce GTX 1650 with Max-Q Design",
+    "imgsz": 1280,
+    "confidence": 0.001,
+    "model_nms_iou": 0.7,
+    "detector_max_det": 300,
+    "coco_max_dets": [
+      1,
+      10,
+      100
+    ],
+    "precision": "FP32",
+    "slices": {
+      "slice_height": 768,
+      "slice_width": 768,
+      "overlap_height_ratio": 0.2,
+      "overlap_width_ratio": 0.2,
+      "perform_standard_pred": true,
+      "postprocess_type": "NMS",
+      "postprocess_match_metric": "IOU",
+      "postprocess_match_threshold": 0.5,
+      "postprocess_class_agnostic": false,
+      "batch_size": 2,
+      "auto_slice_resolution": false
+    }
+  },
+  "models": {
+    "stage4": {
+      "full_image": {
+        "map50_95": 0.33885507643199975,
+        "map50": 0.5682074969390775,
+        "map75": 0.35467987407266865,
+        "ap_small": 0.13879385445026562,
+        "ap_medium": 0.5228814490069971,
+        "ap_large": 0.6567257874297303,
+        "per_class_ap50_95": {
+          "person": 0.407006728014374,
+          "rider": 0.22867620095342867,
+          "car": 0.4933231012770426,
+          "bus": 0.41192661349400356,
+          "truck": 0.4002469774188565,
+          "bike": 0.14867986798679866,
+          "motor": 0.3056765676567657,
+          "traffic light": 0.2869183657403617,
+          "traffic sign": 0.3672412653463665
+        },
+        "ms_per_image": 141.84357499992075,
+        "p95_ms": 158.71411500111205,
+        "detections": 46905
+      },
+      "sahi": {
+        "map50_95": 0.32005695887835806,
+        "map50": 0.5570499145262339,
+        "map75": 0.3103219379456875,
+        "ap_small": 0.13319119394578752,
+        "ap_medium": 0.4991233583251237,
+        "ap_large": 0.6164219142583317,
+        "per_class_ap50_95": {
+          "person": 0.4089230028279644,
+          "rider": 0.22574257425742575,
+          "car": 0.47557768383870563,
+          "bus": 0.39422105657310474,
+          "truck": 0.3653730553447597,
+          "bike": 0.1420593175388967,
+          "motor": 0.2429042904290429,
+          "traffic light": 0.2772118724306314,
+          "traffic sign": 0.34849977666469095
+        },
+        "ms_per_image": 669.1673234999962,
+        "p95_ms": 723.643025000365,
+        "detections": 47926
+      }
+    },
+    "stage5": {
+      "full_image": {
+        "map50_95": 0.3437794161820921,
+        "map50": 0.5642563920034682,
+        "map75": 0.35745747891593743,
+        "ap_small": 0.1328024333564786,
+        "ap_medium": 0.5059881388982604,
+        "ap_large": 0.6913478810201429,
+        "per_class_ap50_95": {
+          "person": 0.40440136092873635,
+          "rider": 0.23663366336633662,
+          "car": 0.4958122451133133,
+          "bus": 0.4380784967194839,
+          "truck": 0.3947146144050001,
+          "bike": 0.1305968096809681,
+          "motor": 0.3405940594059406,
+          "traffic light": 0.2855977496372721,
+          "traffic sign": 0.3675857463817778
+        },
+        "ms_per_image": 146.13768349987367,
+        "p95_ms": 162.8224299991416,
+        "detections": 44944
+      },
+      "sahi": {
+        "map50_95": 0.3273532640123942,
+        "map50": 0.5670323752457063,
+        "map75": 0.3129629931106678,
+        "ap_small": 0.136783184294842,
+        "ap_medium": 0.4994110863513919,
+        "ap_large": 0.6278228078149086,
+        "per_class_ap50_95": {
+          "person": 0.4065233867241474,
+          "rider": 0.2459275172800299,
+          "car": 0.4760392875764777,
+          "bus": 0.38701811858845797,
+          "truck": 0.3625590238239743,
+          "bike": 0.13663366336633662,
+          "motor": 0.2927781013395457,
+          "traffic light": 0.2820638537929294,
+          "traffic sign": 0.35663642361964865
+        },
+        "ms_per_image": 679.3206785000257,
+        "p95_ms": 778.3038150000721,
+        "detections": 45394
+      }
+    }
+  }
+}

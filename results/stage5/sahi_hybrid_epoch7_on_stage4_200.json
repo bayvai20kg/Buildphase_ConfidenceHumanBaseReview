@@ -1,0 +1,231 @@
+{
+  "checkpoint": "stage5-session.2.zip/weights/best.pt",
+  "epoch": 7,
+  "sha256": "41d129ae1d1a1428e10edd8c15d115143dc6881c4d63c4d260b50430ec7395ae",
+  "dataset": "original Stage 4 validation",
+  "images": 200,
+  "instances": 3677,
+  "manifest_sha256": "d5413359213987829557655c9ea68ff0633ab3625147fd14aa2ea09d8cef2f08",
+  "gpu": "NVIDIA GeForce GTX 1650 with Max-Q Design",
+  "settings": {
+    "conf": 0.2,
+    "imgsz": 1280,
+    "detector_iou": 0.7,
+    "detector_max_det": 300,
+    "tile_size": [
+      768,
+      768
+    ],
+    "tile_origins": [
+      [
+        0,
+        0
+      ],
+      [
+        512,
+        0
+      ]
+    ],
+    "tile_batch": 2,
+    "tile_small_ids": [
+      0,
+      1,
+      5,
+      6,
+      7,
+      8
+    ],
+    "max_slice_area": 4096,
+    "merge": "class-aware NMS IoU 0.50",
+    "matching": "COCO bbox; micro P/R at IoU 0.50, maxDets=100 per class per image",
+    "latency": "mean wall time after warmup, RGB array to merged boxes, GPU synchronized"
+  },
+  "results": {
+    "full": {
+      "map50_95": 0.3247704970210397,
+      "map50": 0.5265962892014591,
+      "ap_small": 0.11641250159895994,
+      "tp": 2626,
+      "fp": 849,
+      "fn": 1051,
+      "micro_recall": 0.7141691596410117,
+      "micro_precision": 0.75568345323741,
+      "ms_per_image": 132.94842849999213,
+      "per_class": {
+        "person": {
+          "tp": 168,
+          "fp": 37,
+          "fn": 106,
+          "gt": 274,
+          "recall": 0.6131386861313869,
+          "precision": 0.8195121951219512
+        },
+        "rider": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 6,
+          "gt": 10,
+          "recall": 0.4,
+          "precision": 0.8
+        },
+        "car": {
+          "tp": 1522,
+          "fp": 429,
+          "fn": 485,
+          "gt": 2007,
+          "recall": 0.7583457897359243,
+          "precision": 0.7801127626858022
+        },
+        "bus": {
+          "tp": 25,
+          "fp": 12,
+          "fn": 18,
+          "gt": 43,
+          "recall": 0.5813953488372093,
+          "precision": 0.6756756756756757
+        },
+        "truck": {
+          "tp": 56,
+          "fp": 36,
+          "fn": 40,
+          "gt": 96,
+          "recall": 0.5833333333333334,
+          "precision": 0.6086956521739131
+        },
+        "bike": {
+          "tp": 3,
+          "fp": 4,
+          "fn": 6,
+          "gt": 9,
+          "recall": 0.3333333333333333,
+          "precision": 0.42857142857142855
+        },
+        "motor": {
+          "tp": 4,
+          "fp": 2,
+          "fn": 5,
+          "gt": 9,
+          "recall": 0.4444444444444444,
+          "precision": 0.6666666666666666
+        },
+        "traffic light": {
+          "tp": 377,
+          "fp": 131,
+          "fn": 160,
+          "gt": 537,
+          "recall": 0.702048417132216,
+          "precision": 0.7421259842519685
+        },
+        "traffic sign": {
+          "tp": 467,
+          "fp": 197,
+          "fn": 225,
+          "gt": 692,
+          "recall": 0.6748554913294798,
+          "precision": 0.7033132530120482
+        },
+        "train": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "gt": 0,
+          "recall": null,
+          "precision": null
+        }
+      }
+    },
+    "hybrid": {
+      "map50_95": 0.32531500594914603,
+      "map50": 0.5390629380052897,
+      "ap_small": 0.12278885369875481,
+      "tp": 2725,
+      "fp": 1025,
+      "fn": 952,
+      "micro_recall": 0.7410932825673103,
+      "micro_precision": 0.7266666666666667,
+      "ms_per_image": 623.1500865000044,
+      "per_class": {
+        "person": {
+          "tp": 191,
+          "fp": 52,
+          "fn": 83,
+          "gt": 274,
+          "recall": 0.6970802919708029,
+          "precision": 0.7860082304526749
+        },
+        "rider": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 6,
+          "gt": 10,
+          "recall": 0.4,
+          "precision": 0.8
+        },
+        "car": {
+          "tp": 1522,
+          "fp": 429,
+          "fn": 485,
+          "gt": 2007,
+          "recall": 0.7583457897359243,
+          "precision": 0.7801127626858022
+        },
+        "bus": {
+          "tp": 25,
+          "fp": 12,
+          "fn": 18,
+          "gt": 43,
+          "recall": 0.5813953488372093,
+          "precision": 0.6756756756756757
+        },
+        "truck": {
+          "tp": 56,
+          "fp": 36,
+          "fn": 40,
+          "gt": 96,
+          "recall": 0.5833333333333334,
+          "precision": 0.6086956521739131
+        },
+        "bike": {
+          "tp": 3,
+          "fp": 5,
+          "fn": 6,
+          "gt": 9,
+          "recall": 0.3333333333333333,
+          "precision": 0.375
+        },
+        "motor": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 5,
+          "gt": 9,
+          "recall": 0.4444444444444444,
+          "precision": 0.8
+        },
+        "traffic light": {
+          "tp": 405,
+          "fp": 159,
+          "fn": 132,
+          "gt": 537,
+          "recall": 0.7541899441340782,
+          "precision": 0.7180851063829787
+        },
+        "traffic sign": {
+          "tp": 515,
+          "fp": 330,
+          "fn": 177,
+          "gt": 692,
+          "recall": 0.7442196531791907,
+          "precision": 0.6094674556213018
+        },
+        "train": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "gt": 0,
+          "recall": null,
+          "precision": null
+        }
+      }
+    }
+  }
+}

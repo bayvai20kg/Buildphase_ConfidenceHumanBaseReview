@@ -57,12 +57,12 @@ class Client:
     def __exit__(self, *_):
         self.session.close()
 
-    def request(self, method, path, **kwargs):
+    def request(self, method, path, *, timeout=(7, 75), **kwargs):
         url = urljoin(self.url + "/", path)
         if urlsplit(url)[:2] != urlsplit(self.url)[:2]:
             raise CvatError("CVAT trả về đường dẫn khác máy chủ.")
         try:
-            response = self.session.request(method, url, timeout=(7, 75), allow_redirects=False, **kwargs)
+            response = self.session.request(method, url, timeout=timeout, allow_redirects=False, **kwargs)
         except requests.RequestException as exc:
             raise CvatError("Không kết nối được CVAT. Kiểm tra địa chỉ, mạng và server.") from exc
         if not 200 <= response.status_code < 300:
@@ -102,7 +102,8 @@ class Client:
         for i, row in enumerate(rows):
             ext = ".jpg" if row["mime"] == "image/jpeg" else ".png"
             files.append((f"client_files[{i}]", (row["id"] + ext, row["image"], row["mime"])))
-        data = self.json("POST", f"api/tasks/{task_id}/data/",
+        # Requests applies the connect timeout while sending the multipart body.
+        data = self.json("POST", f"api/tasks/{task_id}/data/", timeout=(120, 120),
                          files=files, data={"image_quality": 95, "sorting_method": "lexicographical"})
         return data["rq_id"]
 
