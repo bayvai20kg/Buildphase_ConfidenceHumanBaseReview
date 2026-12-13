@@ -37,12 +37,12 @@ def frozen_calibration():
     return summary
 
 
-def domain_rows(items, domain, temperature, bias):
+def domain_rows(items, domain, temperature, bias, risk_model=None):
     rows, labels = [], []
     for item in items:
         if item["domain"] == domain:
             counts, pairs = match_predictions(item["preds"], item["gt"], domain)
-            scores = score_image(item["preds"], domain, temperature, bias)
+            scores = score_image(item["preds"], domain, temperature, bias, risk_model)
             rows.append((item, scores, counts))
             labels.extend(pairs)
     if not labels:
@@ -79,9 +79,17 @@ def baseline_report(rows, total):
 def partition_report(n_images, auto, total):
     leaked = totals(auto)
     density = percent(leaked["total"], leaked["n_gt"])
+    reviewed_gt = total["n_gt"] - leaked["n_gt"]
+    captured = total["total"] - leaked["total"]
     return {"total_imgs": n_images, "review_imgs": n_images - len(auto), "auto_imgs": len(auto),
             "workload_reduction_pct": percent(len(auto), n_images),
-            "error_recall_pct": percent(total["total"] - leaked["total"], total["total"]),
+            "review_gt": reviewed_gt, "review_gt_pct": percent(reviewed_gt, total["n_gt"]),
+            "auto_gt": leaked["n_gt"], "workload_reduction_gt_pct": percent(leaked["n_gt"], total["n_gt"]),
+            "error_recall_pct": percent(captured, total["total"]),
+            "lift_per_gt": round(captured * total["n_gt"] / (total["total"] * reviewed_gt), 4)
+            if total["total"] and reviewed_gt else None,
+            "error_recall_by_type_pct": {key: percent(total[key] - leaked[key], total[key])
+                                         for key in ERROR_TYPES},
             "auto_accept_errors_per_100_gt": density, "auto_accept_error_rate_pct": density,
             "final_dataset_leakage_pct": percent(leaked["total"], total["n_gt"]),
             "auto_accept_precision_pct": percent(leaked["tp"], leaked["n_pred"]),

@@ -40,20 +40,20 @@
 </section>
 <section id="stats" hidden>
 <section id="timingPanel" class="panel cvat-panel" hidden>
- <div class="sectionHead"><div><h2>Gán nhãn từ đầu</h2><p id="timingSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="timingSync">Đồng bộ</button><a id="timingReport" download>Tải CSV thời gian</a></div></div>
+ <div class="sectionHead"><div><h2>Gán nhãn từ đầu</h2><p id="timingSummary" class="hint" role="status"></p><p id="timingSyncFeedback" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="timingSync">Đồng bộ</button><a id="timingReport" download>Tải CSV thời gian</a></div></div>
  <div id="timingTotals" class="members"></div>
  <div class="tableScroll"><table><thead><tr><th>Job</th><th>Người gán nhãn</th><th>Nhóm ảnh</th><th>Ảnh hoàn tất</th><th>Thời gian CVAT</th><th>Giây / ảnh</th><th scope="col">Thao tác (thêm / sửa / xóa box)</th></tr></thead><tbody id="timingRows"></tbody></table></div>
 </section>
 <section id="gtCrossPanel" class="panel cvat-panel" hidden>
- <div class="sectionHead"><div><h2>Check GT chéo A/B</h2><p id="gtCrossSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="gtCrossSync">Đồng bộ</button><button id="gtAdjudicate" hidden>Chọn người phân xử</button><a id="gtCrossReport" download>Tải báo cáo GT</a></div></div>
+ <div class="sectionHead"><div><h2>Check GT chéo A/B</h2><p id="gtCrossSummary" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="gtCrossSync">Đồng bộ</button><button id="gtAdjudicate" hidden>Chọn người phân xử</button><a id="gtCrossTimingReport" download>Tải CSV thời gian</a><a id="gtCrossReport" download>Tải báo cáo GT</a></div></div>
  <div id="gtCrossReviewers" class="members"></div>
  <div class="tableScroll"><table><thead><tr><th>Ảnh</th><th>Số box A</th><th>Số box B</th><th>Kết quả A/B</th><th>Phân xử</th></tr></thead><tbody id="gtCrossRows"></tbody></table></div>
 </section>
 <section id="cvatPanel" class="panel cvat-panel" hidden>
- <div class="sectionHead"><div><h2 id="cvatHeading">Tiến độ CVAT</h2><p id="cvatStatus" class="hint" role="status"></p></div><button id="cvatSync">Đồng bộ CVAT</button></div>
+ <div class="sectionHead"><div><h2 id="cvatHeading">Tiến độ CVAT</h2><p id="cvatStatus" class="hint" role="status"></p><p id="cvatSyncFeedback" class="hint" role="status"></p></div><div class="dispatch-actions"><button id="cvatSync">Đồng bộ CVAT</button><a id="cvatTimingReport" download>Tải CSV thời gian</a></div></div>
  <div id="cvatMembers" class="members"></div>
  <div class="tableScroll"><table><thead><tr><th id="cvatWorkColumn">Ảnh / Job</th><th>Người được giao</th><th>Tiến độ</th><th>Cập nhật job</th><th data-analytics>Người thao tác</th><th data-analytics>Thời gian</th><th data-analytics>Thêm / sửa / xóa box</th></tr></thead><tbody id="cvatRows"></tbody></table></div>
-</section><div id="metrics" class="metrics"></div><div class="panel log"><div class="sectionHead"><h2>Kết quả và dữ liệu</h2><div><button id="csv">Xuất CSV</button> <button id="json">Xuất nhãn JSON</button> <button id="reviewed">Ảnh và nhãn đã duyệt</button> <button id="candidates">Ứng viên fine-tune</button></div></div><div id="people" class="people"></div><div id="localLog" class="tableScroll"><table><thead><tr><th>Ảnh</th><th>Người chấm</th><th>Luồng</th><th>Thời gian</th><th>Kết quả</th></tr></thead><tbody id="logRows"></tbody></table></div></div></section>
+</section><div id="metrics" class="metrics"></div><div class="panel log"><div class="sectionHead"><h2>Kết quả và dữ liệu</h2><div><button id="csv">Xuất CSV</button> <button id="timing">Xuất CSV thời gian</button> <button id="json">Xuất nhãn JSON</button> <button id="reviewed">Ảnh và nhãn đã duyệt</button> <button id="candidates">Ứng viên fine-tune</button></div></div><div id="people" class="people"></div><div id="localLog" class="tableScroll"><table><thead><tr><th>Ảnh</th><th>Người chấm</th><th>Luồng</th><th>Thời gian</th><th>Kết quả</th></tr></thead><tbody id="logRows"></tbody></table></div></div></section>
 </main>
 <dialog id="gtCrossDialog"><form id="gtCrossForm">
  <div class="sectionHead"><h2>Giao check GT chéo</h2><button type="button" id="gtCrossClose" aria-label="Đóng">×</button></div>
@@ -81,4 +81,4 @@
  <button class="primary" id="gtAdjudicateSubmit">Giao job phân xử</button>
 </form></dialog>
 <dialog id="dialog"><form id="importForm"><div class="sectionHead"><h2>Nạp lô ảnh</h2><button type="button" id="closeDialog" aria-label="Đóng">×</button></div><label>Tên lô<input id="batchName" required maxlength="80" placeholder="Ví dụ: Camera ca sáng"></label><div class="formrow"><label>Nguồn<select id="source"><option value="production">Production</option><option value="eval">EVAL</option><option value="pilot">PILOT</option><option value="val">Validation</option><option value="calib">Calibration</option></select></label><label>Mẫu không GT (%)<input id="rate" type="number" min="10" max="20" value="15" required></label></div><label>Ảnh JPEG / PNG<input id="files" type="file" multiple accept="image/png,image/jpeg" required></label><label>Manifest JSON (tùy chọn)<input id="manifest" type="file" accept=".json"></label><p class="hint">Nạp manifest có prelabel và GT theo tên ảnh. Nếu thiếu prelabel, demo cần checkpoint YOLO Stage 3. <a href="/assets/manifest-example.json" download>Tải mẫu JSON</a></p><p class="err" id="importStatus" role="status"></p><button class="primary" id="submitImport">Tạo hàng đợi</button></form></dialog>
-<script src="/assets/app.js" defer></script></body></html>
+<script src="/assets/app.js?v=5" defer></script></body></html>

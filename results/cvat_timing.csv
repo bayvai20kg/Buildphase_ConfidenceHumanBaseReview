@@ -1,0 +1,10 @@
+sample,job_id,method,completed,seconds,boxes_added,boxes_updated,boxes_deleted
+pilot_label,58,manual,50,12041.986,1037,10,0
+pilot_label,59,manual,50,11256.748,970,15,1
+pilot_label,60,manual,50,14268.911,1053,0,0
+pilot_review,32,review,50,4240.361,23,121,148
+pilot_review,33,review,50,3231.129,14,57,59
+pilot_review,34,review,50,5757.666,29,113,109
+spot_review,50,review,49,1451.953,10,50,47
+spot_review,51,review,49,2494.307,27,60,60
+spot_review,52,review,49,3109.974,51,96,46

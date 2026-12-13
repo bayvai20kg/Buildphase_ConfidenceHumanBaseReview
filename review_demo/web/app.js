@@ -34,6 +34,7 @@ async function init(id){
 async function openBatch(id){
  const data=await api("/api/batches/"+id+"/tasks");
  batch=config.batches.find(b=>b.id===id);rows=data;cvatSnapshot=null;gtCrossSnapshot=null;timingSnapshot=null;$("batches").value=id;
+ for(const kind of ["cvat","timing"])$(kind+"SyncFeedback")?.replaceChildren();
  if(batch.practice)cvatSnapshot=await api("/api/batches/"+id+"/cvat");
  localStorage.setItem("m29-batch",id);
  $("routeFilter").value="all";
@@ -82,7 +83,7 @@ function renderCanvas(){
  const edit=layer==="edit"&&canEdit();$("addBox").disabled=!edit;$("removeBox").disabled=!edit||picked<0;
  $("classPicker").disabled=!edit||(!drawing&&picked<0);if(picked>=0&&edit)$("classPicker").value=labels[picked].cls;
  $("addBox").textContent=drawing?"Hủy vẽ":"＋ Vẽ box";$("save").disabled=!edit||busy;
- $("hint").textContent=batch.cvat && layer==="edit"? (r.labels===null?"Chưa nhận nhãn đã duyệt. Đang hiển thị prelabel.":"Nhãn đã duyệt từ CVAT.") : drawing?"Chọn lớp rồi kéo trên ảnh để vẽ box.":edit?(labels.length+" box · Chọn box để đổi lớp, kéo để di chuyển, kéo góc vàng để chỉnh kích thước." ):layer==="raw"?"Prelabel gốc · Hiển thị các box có confidence ≥ 0,25.":"GT gốc của ảnh · Dùng để đối chiếu.";
+ $("hint").textContent=(batch.cvat||batch.timing) && layer==="edit"? (r.labels===null?"Chưa nhận nhãn đã duyệt. Đang hiển thị prelabel.":"Nhãn đã duyệt từ CVAT.") : drawing?"Chọn lớp rồi kéo trên ảnh để vẽ box.":edit?(labels.length+" box · Chọn box để đổi lớp, kéo để di chuyển, kéo góc vàng để chỉnh kích thước." ):layer==="raw"?"Prelabel gốc · Hiển thị các box có confidence ≥ 0,25.":"GT gốc của ảnh · Dùng để đối chiếu.";
 }
 function point(e){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($("canvas").getScreenCTM().inverse());return [Math.max(0,Math.min(current.w,p.x)),Math.max(0,Math.min(current.h,p.y))]}
 $("canvas").onpointerdown=e=>{
@@ -143,7 +144,8 @@ function renderStats(){
  $("gtCrossPanel").hidden=!batch.gt_cross;
  $("timingPanel").hidden=!batch.timing;
  $("metrics").hidden=separateReport;
- for(const kind of ["csv","json","reviewed"])$(kind).hidden=separateReport;
+ for(const kind of ["csv","json","reviewed"])$(kind).hidden=Boolean(batch.gt_cross);
+ $("timing").hidden=false;
  if(separateReport){
    $("candidates").hidden=true;
    if(batch.timing)renderTiming();else renderGtCross();
@@ -202,7 +204,7 @@ $("deleteBatch").onclick=async()=>{
    resume();
  }
 };
-for(const kind of ["csv","json","reviewed","candidates"])$(kind).onclick=async()=>{try{
+for(const kind of ["csv","timing","json","reviewed","candidates"])$(kind).onclick=async()=>{try{
  $(kind).disabled=true;if(kind==="candidates")notify("Đang đối chiếu ảnh đã duyệt với các tập giữ riêng…");
  const r=await fetch("/api/batches/"+batch.id+"/export/"+kind);if(!r.ok)throw Error((await r.json()).detail);
  const url=URL.createObjectURL(await r.blob()),a=node("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename=([^;]+)/)?.[1]||"review-export";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Đã xuất tệp.")
@@ -240,6 +242,7 @@ function renderCvatImage(){
    :node("span",job?"Đang chờ giao trên CVAT.":"Ảnh ở nhánh tự động."));
 }
 function renderCvatDashboard(){
+ $("cvatTimingReport").href="/api/batches/"+batch.id+"/export/timing";
  const snapshot=cvatSnapshot;
  if(!snapshot){
    $("cvatStatus").textContent="Đang tải tiến độ…";
@@ -248,14 +251,19 @@ function renderCvatDashboard(){
    return;
  }
  const errors=snapshot.groups.map(g=>g.events_error).filter(Boolean);
+ const received=snapshot.jobs.filter(job=>job.returned).length;
+ const workingTime=snapshot.jobs.some(job=>Object.values(job.activity).some(a=>a.milliseconds!=null));
  $("cvatWorkColumn").textContent=snapshot.task_mode?"Job / số ảnh":"Ảnh / Job";
  for(const head of $("cvatPanel").querySelectorAll("[data-analytics]"))head.hidden=snapshot.lite;
  $("cvatStatus").textContent=snapshot.practice
    ?"Lô mô phỏng. Chọn một ảnh trong bảng để thao tác bằng vai người được giao."
    :snapshot.error||(!snapshot.jobs.length?"Lô này không có ảnh cần giao.":[
-   snapshot.synced ? "Lần đồng bộ: "+new Date(snapshot.synced).toLocaleTimeString("vi-VN") : "Đang chuẩn bị job.",
+   snapshot.synced ? "Lần đồng bộ: "+new Date(snapshot.synced).toLocaleString("vi-VN") : "Đang chuẩn bị job.",
+   `Đã nhận nhãn ${received}/${snapshot.jobs.length} ảnh.`,
    snapshot.lite ? "Thời lượng và số thao tác cần CVAT Analytics."
-     : errors[0]||(snapshot.task_mode?"Thời gian và thao tác được tổng hợp cho cả job.":"Thời gian và thao tác theo sự kiện CVAT, có thể cập nhật trễ.")
+     : errors[0]||(snapshot.groups.some(g=>g.events_pending)?"Đang chờ CVAT trả dữ liệu Analytics.":received && !workingTime
+       ? "Analytics chưa có thời gian thao tác. Số box tính theo sự kiện CVAT, có thể gồm box nạp sẵn."
+       : "Thời gian và số box lấy từ sự kiện CVAT.")
  ].join(" "));
  const people=new Map(snapshot.groups.map(g=>[g.member,{assigned:0,done:0,working:0,ms:null,edits:0,logged:false}]));
  const person=name=>{
@@ -309,20 +317,18 @@ function renderCvatDashboard(){
    const card=node("article",null,"member-card");
    const progress=node("progress");progress.max=Math.max(1,p.assigned);progress.value=p.done;
    progress.setAttribute("aria-label","Tiến độ "+name);
-   card.append(node("b",name),node("span",p.done+"/"+p.assigned+" ảnh đã nhận nhãn"),progress);
+   card.append(node("b",name));
+   if(p.assigned)card.append(node("span",p.done+"/"+p.assigned+" ảnh đã nhận nhãn"),progress);
    card.append(snapshot.lite?node("small",p.working+" job đang làm"):
      node("small",(p.ms==null?"Chưa có thời gian":num(p.ms/1000,1)+" giây")+" · "+(p.logged?p.edits+" box thao tác":"Chưa có thao tác")));
    return card;
  }));
 }
-async function refreshCvat(force=false){
+async function refreshCvat(){
  if(!batch?.cvat||cvatLoading)return;
  const id=batch.id;
  cvatLoading=true;
  try{
-   if(force){
-     await api("/api/batches/"+id+"/cvat/sync",{method:"POST"});
-   }
    const snapshot=await api("/api/batches/"+id+"/cvat");
    if(batch?.id!==id)return;
    const updated=JSON.stringify(snapshot)!==JSON.stringify(cvatSnapshot);
@@ -336,10 +342,33 @@ async function refreshCvat(force=false){
  }catch(e){if(batch?.id===id)$("cvatStatus").textContent=e.message}
  finally{cvatLoading=false}
 }
-$("cvatSync").onclick=()=>refreshCvat(true);
 const post=(url,body={})=>api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+async function syncWithFeedback(kind, refresh, describe){
+ const id=batch.id, button=$(kind+"Sync");
+ if(!button||button.disabled)return;
+ let feedback=$(kind+"SyncFeedback");
+ if(!feedback){
+   feedback=node("p",null,"hint");
+   feedback.id=kind+"SyncFeedback";
+   feedback.setAttribute("role","status");
+   const summary=$(kind==="timing"?"timingSummary":"cvatStatus");
+   (summary||button).after(feedback);
+ }
+ button.disabled=true;
+ feedback.textContent="Đang đồng bộ với CVAT…";
+ try{
+   const result=await post("/api/batches/"+id+"/"+kind+"/sync?wait=true");
+   if(batch?.id!==id)return;
+   feedback.textContent=result.queued?"Đã gửi yêu cầu đồng bộ.":describe(result);
+   await refresh();
+ }catch(e){if(batch?.id===id)feedback.textContent=e.message}
+ finally{button.disabled=false}
+}
+$("cvatSync").onclick=()=>syncWithFeedback("cvat",refreshCvat,result=>
+ result.error|| (result.synced?"Đã đồng bộ tiến độ CVAT.":"Đang chờ CVAT tạo job."));
 function renderGtCross(){
  $("gtCrossReport").href="/api/batches/"+batch.id+"/gt-cross/export";
+ $("gtCrossTimingReport").href="/api/batches/"+batch.id+"/export/timing";
  const snapshot=gtCrossSnapshot;
  $("gtAdjudicate").hidden=!snapshot||Boolean(snapshot.adjudicator)||!snapshot.counts.disagree;
  $("gtAdjudicate").disabled=busy||Boolean(snapshot?.counts.pending);
@@ -394,12 +423,16 @@ function renderTiming(){
    return;
  }
  const total=timingSnapshot.totals.manual;
- $("timingSummary").textContent="Thời gian và số thao tác lấy từ CVAT Analytics sau khi job hoàn tất.";
+ const sessions=timingSnapshot.sessions.filter(s=>s.method==="manual");
+ const missing=sessions.filter(s=>s.completed===s.images&&s.seconds==null&&!s.error);
+ $("timingSummary").textContent=missing.some(s=>s.events_pending)
+   ?"Đang chờ CVAT trả thời gian cho job đã hoàn tất."
+   :missing.length?"CVAT chưa có dữ liệu thời gian cho một số job đã hoàn tất."
+   :"Thời gian và số thao tác lấy từ CVAT Analytics sau khi job hoàn tất.";
  const card=node("article",null,"member-card");
  card.append(node("b",total.completed+"/"+total.images+" ảnh hoàn tất"),
    node("small",total.seconds_per_image==null?"Chờ số liệu":num(total.seconds_per_image,2)+" giây / ảnh"));
  $("timingTotals").replaceChildren(card);
- const sessions=timingSnapshot.sessions.filter(s=>s.method==="manual");
  $("timingRows").replaceChildren(...sessions.map(s=>{
    const tr=node("tr"), work=node("td");
    work.append(s.job_url?cvatLink(s.job_url,"Mở job"):node("span","Chờ giao"));
@@ -414,19 +447,29 @@ function renderTiming(){
    return tr;
  }));
 }
-async function refreshTiming(force=false){
+async function refreshTiming(){
  if(!batch?.timing||timingLoading)return;
  const id=batch.id, endpoint="/api/batches/"+id+"/timing";
  timingLoading=true;
  try{
-   if(force)await post(endpoint+"/sync");
    const snapshot=await api(endpoint);
    if(batch?.id!==id)return;
+   const updated=JSON.stringify(snapshot)!==JSON.stringify(timingSnapshot);
    timingSnapshot=snapshot;renderTiming();
+   if(updated){
+     const refreshed=await api("/api/batches/"+id+"/tasks");
+     if(batch?.id!==id)return;
+     rows=refreshed;
+     current=rows.find(r=>r.id===current.id)||rows[0];
+     labels=structuredClone(current.labels??original(current));
+     render();
+   }
  }catch(e){if(batch?.id===id)$("timingSummary").textContent=e.message}
  finally{timingLoading=false}
 }
-$("timingSync").onclick=()=>refreshTiming(true);
+$("timingSync").onclick=()=>syncWithFeedback("timing",refreshTiming,result=>
+ result.sessions.find(s=>s.error)?.error||
+ (result.sessions.every(s=>s.synced)?"Đã đồng bộ tiến độ CVAT.":"Đang chờ CVAT tạo job."));
 $("gtAdjudicate").onclick=async()=>{
  const snapshot=gtCrossSnapshot;
  if(busy||!snapshot||snapshot.adjudicator||snapshot.counts.pending)return;

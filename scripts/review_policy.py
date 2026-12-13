@@ -62,7 +62,11 @@ def platt_probabilities(confs, T, b):
     return 1.0 / (1.0 + np.exp(-(logits / T + b)))
 
 
-def score_image(preds, domain, T, b):
+def expected_error_count(features, model):
+    return model["intercept"] + sum(model["weights"][key] * value for key, value in features.items())
+
+
+def score_image(preds, domain, T, b, risk_model=None):
     allowed = _allowed_classes(domain)
     boxes = [p for p in preds if p["cls"] in allowed and p["conf"] >= 0.10]
     high = [p for p in boxes if p["conf"] >= 0.25]
@@ -89,8 +93,18 @@ def score_image(preds, domain, T, b):
         flags.append("rare_class")
     if n_low >= 8:
         flags.append("false_negative_risk")
-    score = calibrated_score + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare
+    features = {
+        "platt_uncertainty_sum": float(sum(1.0 - p for p in calibrated)),
+        "n_low": n_low,
+        "n_tiny": n_tiny,
+        "n_overlap": n_overlap,
+        "n_rare": n_rare,
+        "no_high_box": int(not high),
+    }
+    fixed_score = calibrated_score + 0.35*n_low + 0.30*n_tiny + 0.50*n_overlap + 0.40*n_rare
+    score = fixed_score if risk_model is None else expected_error_count(features, risk_model)
     return {"A_raw_conf": raw_score, "B_platt_only": calibrated_score, "C_platt_5flags": score,
+            "C_fixed_weights": fixed_score, "risk_features": features,
             "box_count": len(boxes), "flags": flags or ["high_risk_density"],
             "n_high": len(high), "n_low_candidates": n_low,
             "n_high_calibrated_below_055": int(np.count_nonzero(calibrated < 0.55))}

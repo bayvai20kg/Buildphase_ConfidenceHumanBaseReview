@@ -73,7 +73,7 @@ def find(items, split, pol, args, second_preds, score_fn):
                 vote2=second_votes(second_preds, rp, p, typ, gb),
                 x1=p["box"][0], y1=p["box"][1], x2=p["box"][2], y2=p["box"][3],
                 gx1=gb[0] if gb else "", gy1=gb[1] if gb else "", gx2=gb[2] if gb else "", gy2=gb[3] if gb else ""))
-        sc = score_fn(preds, args.domain, pol["T"], pol["b"])["C_platt_5flags"]
+        sc = score_fn(preds, args.domain, pol["T"], pol["b"], pol.get("risk_model"))["C_platt_5flags"]
         img = dict(split=split, rel_path=rp, n_gt=len(gt),
                    n_pred_025=sum(p["conf"] >= 0.25 for p in preds), policy_score=round(sc, 4),
                    partition="auto" if sc < pol["tau"] else "review", n_suspects=len(found))

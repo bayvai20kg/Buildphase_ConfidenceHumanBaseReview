@@ -2,7 +2,7 @@ param(
     [ValidateSet('Offline', 'Online', 'Custom', 'LocalLite')]
     [string]$Cvat = 'Offline',
     [ValidateRange(1024, 65535)]
-    [int]$Port = 8765,
+    [int]$Port,
     [string]$CvatOrg,
     [string]$CvatLinkUrl
 )
@@ -38,8 +38,9 @@ if ($Cvat -ne 'Offline') {
 
 Push-Location -LiteralPath $m29Root
 try {
-    Write-Host "Open in your browser: http://127.0.0.1:$Port/"
-    & $m29Python -B -m review_demo.app --port $Port
+    $m29Args = @('-B', '-X', 'utf8', '-m', 'review_demo.app')
+    if ($PSBoundParameters.ContainsKey('Port')) { $m29Args += @('--port', $Port) }
+    & $m29Python @m29Args
     if ($LASTEXITCODE -ne 0) { throw "The mini web exited with code $LASTEXITCODE." }
 }
 finally {

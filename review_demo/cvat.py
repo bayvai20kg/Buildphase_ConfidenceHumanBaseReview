@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import os
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -177,26 +178,35 @@ class Client:
             result[shape["frame"]].append({"cls": label_ids.index(shape["label_id"]), "box": shape["points"]})
         return result
 
-    def start_events(self, task_id, since):
+    def start_events(self, task_id, since, *, job_id=None):
+        scope = {"task_id": task_id} if job_id is None else {"job_id": job_id}
         data = self.json("POST", "api/events/export",
-                         params={"task_id": task_id, "from": since, "location": "local"})
+                         params={**scope, "from": since, "location": "local"})
         return data["rq_id"]
 
 
-def summarize_events(data, jobs, since):
+def summarize_events(data, jobs, since, *, task_id=None):
     """Aggregate CVAT working time and saved shape edits once per job and actor."""
     reader = csv.DictReader(io.StringIO(data.lstrip("\ufeff")))
-    required = {"scope", "job_id", "user_name", "count", "duration", "timestamp"}
-    if not required.issubset(reader.fieldnames or []):
+    columns = set(reader.fieldnames or [])
+    required = {"scope", "job_id", "user_name", "count", "timestamp"}
+    if not required.issubset(columns) or not columns.intersection({"duration", "payload"}):
         raise CvatError("CSV sự kiện CVAT thiếu cột cần thiết.")
     output = defaultdict(lambda: defaultdict(lambda: dict(milliseconds=None, added=0, updated=0, deleted=0)))
     edit_scopes = {"create:shapes": "added", "update:shapes": "updated", "delete:shapes": "deleted"}
     cutoff = datetime.fromisoformat(since)
     for row in reader:
         who, scope = row["user_name"], row["scope"]
+        job_value = (row["job_id"] or "").strip()
         try:
-            job = int(row["job_id"])
-            timestamp = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+            timestamp = datetime.fromisoformat((row["timestamp"] or "").replace("Z", "+00:00"))
+            if job_value:
+                job = int(job_value)
+            elif (scope == "send:working_time" and len(jobs) == 1 and task_id is not None
+                  and row.get("task_id") == str(task_id)):
+                job = next(iter(jobs))
+            else:
+                continue
         except (TypeError, ValueError):
             continue
         if timestamp.tzinfo is None:
@@ -204,8 +214,16 @@ def summarize_events(data, jobs, since):
         if job not in jobs or not who or timestamp < cutoff:
             continue
         if scope == "send:working_time":
-            entry = output[job][who]
-            entry["milliseconds"] = (entry["milliseconds"] or 0) + int(row["duration"] or 0)
+            milliseconds = int(row.get("duration") or 0)
+            if milliseconds <= 0 and row.get("payload"):
+                try:
+                    payload = json.loads(row["payload"])
+                    milliseconds = int(payload.get("working_time") or 0) if isinstance(payload, dict) else 0
+                except (TypeError, ValueError):
+                    continue
+            if milliseconds > 0:
+                entry = output[job][who]
+                entry["milliseconds"] = (entry["milliseconds"] or 0) + milliseconds
         elif scope in edit_scopes:
             output[job][who][edit_scopes[scope]] += int(row["count"] or 0)
     return output

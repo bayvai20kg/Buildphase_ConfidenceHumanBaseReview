@@ -1,46 +1,7 @@
-# Build Phase Workflow — Confidence-Based Human Review (M29)
+# Quy trình M29 · Stage 5 session 4
 
-> **Định hướng cốt lõi:** Quy trình gọn gàng theo đúng **5 bước (Step-by-Step)** bám sát mục tiêu M29: `Dữ liệu 22k` $\to$ `Pre-label & Platt Calibration` $\to$ `Expected-Error 5-Flag Policy` $\to$ `Benchmark công bằng & Chốt Policy trên EVAL` $\to$ `Báo cáo cuối & Pilot CVAT trên PILOT`.
-
----
-
-## 1. Sơ đồ tổng thể (Step-by-Step)
-
-![M29 Step-by-Step Workflow](mermaid-diagram.svg)
-
----
-
-## 2. Chi tiết từng bước
-
-### Step 1: Chuẩn bị & Tách 4 tập độc lập (`22,000` ảnh — Focus 2D BBox)
-* **10 class BDD100K:** `person, rider, car, bus, truck, bike, motor, traffic light, traffic sign, train`.
-* **Phân chia 0% overlap, 0 box lỗi (`scripts/verify_dataset.py`):**
-  * `train/` (`2,000` BDD): `1,400 train + 400 test` (AL Pool: `180 -> 540 -> 1,080 -> 1,800`) + `200 val`.
-  * `calib/` (`4,000` BDD): chỉ dùng fit **Platt Scaling** và tính phân vị ngưỡng cắt `τ*`.
-  * `eval/` (`6,500` BDD + `1,500` KITTI): có GT để benchmark công bằng `A / B / C` và chốt cứng **`Policy final`**.
-  * `pilot/` (`6,500` BDD + `1,500` KITTI): áp đúng 1 `Policy final` để đo báo cáo cuối & Pilot bấm giờ người thật trên CVAT.
-* **Quy tắc Cross-Domain KITTI:** Tuyệt đối không dùng KITTI để train; khi đánh giá trên KITTI, **lọc chặt chỉ giữ 5 class chung (`person, rider, car, truck, train`)** cho **cả bước chấm điểm rủi ro lẫn bước chấm lỗi**.
-
-### Step 2: Pre-label Model & Calibration (`CALIB 4k`)
-* **Pre-label Model:** `YOLOv11l` finetune 3 chặng (`640px` AL $\to$ `1280px` Stage 2 $\to$ `1280px` Stage 3 Box Refine: `mAP50-95 = 0.2981` TTA, đối chứng `YOLOv12l`), suy luận ở lưới `conf = 0.10`.
-* Platt được fit trên CALIB với nhãn TP ghép 1–1 (T = 0,6650, b = 0,8718). ECE trên CALIB giảm từ 0,1616 xuống 0,0029, trên EVAL-BDD từ 0,1613 xuống 0,0037.
-
-### Step 3: Chấm điểm Rủi ro 5 Cờ (`Expected-Error SUM 5-Flag Policy`)
-Tổng số lỗi kỳ vọng trên mỗi ảnh (tỷ lệ thuận với mật độ vật thể trong ảnh):
-$$S_C(x) = \sum_{i \in H}(1 - p_{\text{cal},i}) + 0.35\,n_{\text{low}} + 0.30\,n_{\text{tiny}} + 0.50\,n_{\text{overlap}} + 0.40\,n_{\text{rare}}$$
-* `H`: box chính `conf >= 0.25`; `L`: ứng viên mờ `[0.10, 0.25)` (`n_low = |L|`).
-* `n_tiny`: box diện tích `< 225 px²`; `n_overlap`: cùng class `IoU > 0.55` hoặc khác class `IoU > 0.70`; `n_rare`: 5 lớp hiếm `{bike, motor, rider, bus, train}`.
-* Tách 2 luồng: **Nhánh Review CVAT** (`risk_score >= τ*`) và **Nhánh Auto-Accept** (`risk_score < τ*`).
-
-### Step 4: Benchmark Công bằng & Chốt Policy (`EVAL 8k`, có GT)
-* **Bộ nhãn cuối** = Nhánh Review (giả lập người sửa sạch 100% theo GT) + Nhánh Auto-Accept (giữ nguyên pre-label).
-* **So sánh công bằng `A (Raw)` / `B (Platt Only)` / `C (Platt + 5 Flags)` tại ĐÚNG CÙNG % Review (`Exact 30% / 40% / 50%`)**:
-  * `Error Recall`: tỷ lệ lỗi bắt được trong nhánh Review.
-  * **`Final Dataset Leakage`** $= \frac{\sum_{x \in \mathcal{A}} E_x}{\sum_{x \in \mathcal{A} \cup \mathcal{R}} |G_x|} \times 100\%$: tỷ lệ lỗi còn sót lại trong toàn bộ Bộ nhãn cuối (4 loại lỗi: `wrong_cls, loc_err, fp_err, fn_err`).
-  * `Auto-Accept Error Rate`, `AutoPrec`, `AutoRec`: chất lượng riêng nhóm tự chấp nhận.
-* **Chốt cứng `Policy final`** (`SUM` 5-Flag, `τ_C* = 9.7721` @ Budget 40% trên BDD) và không chỉnh sửa nữa.
-
-### Step 5: Đo Báo cáo cuối & Pilot người thật CVAT (`PILOT 8k`)
-* Chạy [kaggle/5_pilot.ipynb](../kaggle/5_pilot.ipynb) với **duy nhất 1 `Policy final`** đã chốt để xuất báo cáo cuối (`BDD` 10 class & `KITTI` 5 class chung), đo mẫu **Spot-check 5% (CI 95% theo cụm ảnh)** và xuất `cvat_pilot_sample_100_coco.json` + `cvat_pilot_timing_log.csv`.
-* Người thật bấm giờ review mẫu `10–100` ảnh trên CVAT theo [review_guideline.md](review_guideline.md), rồi chạy [scripts/build_pilot_estimator.py](../scripts/build_pilot_estimator.py) để tính **Estimator (`phút công`, `% Time Saving`, `số người`, `MAPE`)**.
-* *(Mở rộng Production sau triển khai: lấy mẫu Spot-check 5% định kỳ; nếu `CI 95% Upper` vượt trần cho phép thì tự động siết ngưỡng `τ*`.)*
+1. **Pre-label** bằng YOLO11l Stage 5 session 4, ảnh toàn khung 1280, FP32, ngưỡng lấy box 0,10. Quy trình chấm lỗi dùng box từ 0,25 và ghép 1–1.
+2. **CALIB** trên 4.000 ảnh BDD. Fit Platt và điểm C dự đoán tổng số lỗi trên ảnh. Fit riêng một mô hình dự đoán lỗi/GT với các thuộc tính box chuẩn hóa theo số box dự đoán. Lưu bộ hệ số và ngưỡng C ứng với mục tiêu review 40% ảnh.
+3. **EVAL** trên 6.500 ảnh BDD và 1.500 ảnh KITTI. Báo error recall ở ngưỡng khóa, tại cùng ngân sách ảnh và theo trần số vật thể GT được kiểm. Trần GT dùng khi đối chiếu, vì vận hành thực tế chưa có GT. Hai oracle dùng GT để tạo mốc tham chiếu.
+4. **PILOT** áp dụng chính sách khóa từ CALIB. Báo riêng BDD và KITTI, dùng 5 lớp chung trên KITTI. Trên BDD, đối chiếu điểm C với confidence thô, đếm box và công thức C trọng số cũ bằng paired bootstrap 2.000 lần tại 30%, 40% và 50% ảnh.
+5. **CVAT** dùng cặp review và gán tay trên cùng bộ ảnh Stage 5. Ghi số ảnh hoàn thành, thời gian và số thao tác thêm/sửa/xóa. Đối chiếu các nhãn trước và sau với cùng GT. Xem [nhật ký theo job](../results/cvat_timing.csv).

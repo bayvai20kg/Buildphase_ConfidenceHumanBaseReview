@@ -85,7 +85,9 @@ def status(conn, bid):
     result["lite"] = current_server and config["lite"]
     link_url = config["link_url"] if current_server else result["url"]
     result["groups"] = [dict(r) for r in conn.execute("""
-        SELECT member,task_id,ready,events_synced,events_error FROM cvat_groups WHERE batch=? ORDER BY rowid
+        SELECT member,task_id,ready,events_synced,events_error,
+               events_request IS NOT NULL AS events_pending
+        FROM cvat_groups WHERE batch=? ORDER BY rowid
     """, (bid,))]
     result["jobs"] = [dict(r) for r in conn.execute("""
         SELECT j.task,t.name,t.route,j.member,j.job_id,j.frame,j.stage,j.state,j.assignee,j.updated,
@@ -210,23 +212,47 @@ def pull_events(conn, client, group, jobs):
             request = client.start_events(group["task_id"], group["seeded_at"])
             update_group(conn, group, events_request=request, events_error=None)
             return
-        result = client.result(request)
+        by_job = request.startswith("job/")
+        result = client.result(request.removeprefix("job/"))
         if not result:
             return
         if not result.get("result_url"):
             raise CvatError("CVAT không trả đường dẫn tới CSV sự kiện.")
         data = client.request("GET", result["result_url"]).content.decode("utf-8-sig")
-        activity = summarize_events(data, jobs, group["seeded_at"])
+        activity = summarize_events(data, jobs, group["seeded_at"],
+                                    task_id=None if by_job else group["task_id"])
+        fallback_job = None
         for jid, tid in jobs.items():
-            conn.execute("UPDATE cvat_jobs SET activity=? WHERE task=?", (json.dumps(activity[jid]), tid))
-        update_group(conn, group, events_request=None, events_synced=now(), events_error=None)
+            entries = activity[jid]
+            if len(jobs) == 1:
+                previous = conn.execute("SELECT activity FROM cvat_jobs WHERE task=?", (tid,)).fetchone()[0]
+                previous = json.loads(previous) if previous else {}
+                if by_job:
+                    for actor, stats in entries.items():
+                        if stats["milliseconds"] is not None:
+                            observed = previous.setdefault(actor, dict(milliseconds=None, added=0, updated=0, deleted=0))
+                            if actor == group["member"] or observed["milliseconds"] is None:
+                                observed["milliseconds"] = stats["milliseconds"]
+                    entries = previous
+                elif entries.get(group["member"], {}).get("milliseconds") is None:
+                    fallback_job = jid
+                    for actor, stats in previous.items():
+                        if stats["milliseconds"] is not None:
+                            observed = entries[actor]
+                            if observed["milliseconds"] is None:
+                                observed["milliseconds"] = stats["milliseconds"]
+            conn.execute("UPDATE cvat_jobs SET activity=? WHERE task=?", (json.dumps(entries), tid))
+        next_request = None
+        if fallback_job is not None:
+            next_request = "job/" + client.start_events(group["task_id"], group["seeded_at"], job_id=fallback_job)
+        update_group(conn, group, events_request=next_request, events_synced=now(), events_error=None)
     except (CvatError, UnicodeError, ValueError) as exc:
         update_group(conn, group, events_request=None, events_error=f"Chưa đồng bộ analytics. {exc}")
 
 
-def sync(db, bid, classes, original_labels, validate_boxes, *, fresh=False):
+def sync(db, bid, classes, original_labels, validate_boxes, *, fresh=False, wait=False):
     """Run one sync step. Fresh export checks completed state again without writing to CVAT."""
-    if not lock.acquire(blocking=fresh):
+    if not lock.acquire(blocking=fresh or wait):
         return
     try:
         with closing(db()) as conn:

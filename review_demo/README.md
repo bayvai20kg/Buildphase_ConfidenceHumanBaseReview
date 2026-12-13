@@ -2,6 +2,12 @@
 
 Mini web điều phối confidence-based human review. Bản ZIP chạy bằng Python 3.11+ trên máy điều phối. Lô mẫu có sẵn 20 ảnh đường phố được tạo bằng code, GT và prelabel giả lập, gồm 8 ảnh có GT và 12 ảnh chưa có GT. Lần chạy đầu cần Internet để cài thư viện Python.
 
+## Chạy trong thư mục dự án
+
+Chạy lệnh Windows bên dưới từ thư mục gốc dự án. Demo ưu tiên `results/calib/calibration_summary_platt.json`. Nếu thiếu tệp này, demo đọc trực tiếp `results/stage5_session4_calib_results.zip` của Kaggle.
+
+Với Stage 5 session 4, lần khởi tạo đầu tiên dùng `results/pilot/pilot_cache.json` hoặc `results/stage5_session4_pilot_gt_goc_results.zip` và ảnh trong `dataset/pilot` để tạo lô PILOT tối đa 48 ảnh. Nếu thiếu PILOT, bạn vẫn có thể dùng lô 20 ảnh mẫu. Dữ liệu đã lưu của session 4 nằm trong `review_demo/.local/stage5_session4`.
+
 ## 1. Chạy trên máy khác
 
 Giải nén toàn bộ ZIP, mở terminal trong thư mục chứa `review_demo`, rồi chạy một trong hai lệnh:
@@ -18,7 +24,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\review_demo\run.ps1
 bash review_demo/run.sh
 ```
 
-Mở `http://127.0.0.1:8765/` trong trình duyệt. Giữ terminal mở trong lúc dùng. Chế độ chạy thử dùng SQLite và một bộ ảnh nhỏ, không cần Docker, CVAT, token hay checkpoint YOLO.
+Mở địa chỉ hiện ở dòng **Mở mini web** trong terminal. Mini web ưu tiên cổng `8765` và tự chọn cổng trống nếu cổng này đã được sử dụng. Dùng `-Port` nếu bạn muốn chọn một cổng cụ thể. Giữ terminal mở trong lúc dùng. Chế độ chạy thử dùng SQLite và một bộ ảnh nhỏ, không cần Docker, CVAT, token hay checkpoint YOLO.
 
 ### Kịch bản trình diễn
 
@@ -63,7 +69,7 @@ M29_CVAT_ORG=TEN_NHOM M29_CVAT_LINK_URL=https://TEN_MAY.TEN_MANG.ts.net bash rev
 
 Mini web gọi API tại `http://localhost:8080`. Link trên từng job sử dụng địa chỉ đã khai báo cho nhóm. Nếu các Worker cùng dùng máy điều phối, có thể bỏ địa chỉ riêng cho nhóm. PAT được nhập ẩn ở terminal.
 
-1. Mở `http://127.0.0.1:8765/` và bấm **Tải thành viên CVAT**. Mini web lấy các Worker đang hoạt động từ Organization.
+1. Mở địa chỉ mini web trong terminal và bấm **Tải thành viên CVAT**. Mini web lấy các Worker đang hoạt động từ Organization.
 2. Chọn lô và người nhận rồi bấm **Giao job trên CVAT**. Các Worker có thể mở link job trên mini web hoặc vào CVAT, chọn Organization và mở mục **Jobs**.
 3. Ở **Thống kê**, xem trạng thái, công đoạn, người được giao, lần cập nhật gần nhất và ảnh đã nhận nhãn. CVAT gửi trả nhãn khi Worker lưu và đánh dấu job **Completed**. Dùng **Xuất CSV** để tải ảnh chụp tiến độ hiện tại.
 
@@ -85,7 +91,8 @@ CVAT Lite theo dõi tiến độ qua API. Thời lượng làm việc, tài kho�
 
 ## 5. Dữ liệu thực và chống leakage
 
-- Nạp JPEG/PNG với [manifest mẫu](web/manifest-example.json). `gt: []` là GT xác nhận ảnh không có box. Dùng `gt: null` hoặc bỏ trường nếu chưa có GT. Ảnh có GT dùng ngưỡng rủi ro và độ lệch prelabel/GT. Trong nhóm ảnh chưa có GT, lấy mẫu ngẫu nhiên 10–20% và làm tròn lên.
-- ZIP chạy sẵn với prelabel có trong manifest. Nếu muốn sinh prelabel cho ảnh mới, cài `ultralytics` trong môi trường Python của demo và trỏ `M29_MODEL_WEIGHTS` tới checkpoint YOLO Stage 3 của dự án.
+- Nạp JPEG/PNG với [manifest mẫu](web/manifest-example.json). `gt: []` là GT xác nhận ảnh không có box. Dùng `gt: null` hoặc bỏ trường nếu chưa có GT. Điểm C vượt ngưỡng CALIB đưa ảnh vào review. Ở nhóm tự chấp nhận chưa có GT, mini web lấy mẫu ngẫu nhiên theo tỷ lệ cấu hình.
+- Nạp pre-label từ checkpoint tương ứng với CALIB trong manifest, hoặc cài `ultralytics==8.4.210` để sinh nhãn. Đường dẫn mặc định là `models/weights/best.pt` cho session.4 và `models/stage5_epoch11_best.pt` cho epoch 11. Có thể đặt `M29_MODEL_WEIGHTS` để trỏ tới checkpoint cùng SHA-256 với CALIB.
+- Session.4 lưu phiên tại `review_demo/.local/stage5_session4/`, còn epoch 11 dùng `review_demo/.local/stage5_epoch11/`. Có thể chọn thư mục phiên qua `M29_DEMO_STATE`.
 - Gói **Ảnh và nhãn đã duyệt** giữ ảnh, nhãn YOLO đã review và bản JSON prelabel/GT gốc. **Ứng viên fine-tune** cho dữ liệu thật chỉ nhận lô Production và cần thư mục dataset của repo với đầy đủ calib, eval, pilot và validation. Có thể trỏ tới thư mục đó bằng `M29_DATASET_DIR`. Demo từ chối xuất ứng viên nếu thiếu bộ ảnh đối chiếu. Gói fine-tune mẫu dùng bộ ảnh đối chiếu tổng hợp có sẵn.
 - ZIP không chứa token, lịch sử review, ảnh dự án, database hay trọng số. Dữ liệu review mới được lưu trong `review_demo/.local/`.

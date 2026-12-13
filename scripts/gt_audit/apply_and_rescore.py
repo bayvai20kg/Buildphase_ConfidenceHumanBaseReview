@@ -16,7 +16,7 @@ Quy tac ap (khop docs/gt_audit/correction_rules_v1.md):
   R5 sua tu do da dong y / phan xu: xoa, doi lop, sua box, them
   R6 mot GT bi 2 thay doi: giu thay doi uu tien cao hon (phan_xu > dong_y > mot_nguoi), ghi xung dot
   R7 box them trung (IoU >= 0.7 cung lop) voi box GT/box vua them: bo qua
-CALIB khong bao gio bi dung toi; tau*, Platt T/b doc tu results/calib/review_policy_config.json (da khoa).
+CALIB khong bao gio bi dung toi; diem C, tau* va Platt T/b duoc khoa tu ket qua CALIB.
 """
 import argparse
 import datetime as dt
@@ -155,7 +155,7 @@ def apply(cache, changes, split):
 # ------------------------------------------------------------------ metrics
 def metrics(items, pol, mods, domain="bdd100k"):
     rp_mod, ev, pa = mods
-    rows, ece = ev.domain_rows(items, domain, pol["T"], pol["b"])
+    rows, ece = ev.domain_rows(items, domain, pol["T"], pol["b"], pol.get("risk_model"))
     total = ev.totals(rows)
     auto = [r for r in rows if r[1]["C_platt_5flags"] < pol["tau"]]
     part = ev.partition_report(len(rows), auto, total)

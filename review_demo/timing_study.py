@@ -83,27 +83,33 @@ def status(conn, parent):
         first = jobs[0]
         completed = sum(j["returned"] for j in jobs)
         timed = {}
+        edited = set()
         operations = None
         for job in jobs:
             for name, activity in job["activity"].items():
                 if activity.get("milliseconds", 0):
                     timed[name] = timed.get(name, 0) + activity["milliseconds"]
+                if any(activity.get(field, 0) for field in OPERATION_FIELDS):
+                    edited.add(name)
                 if name == row["reviewer"]:
                     if operations is None:
                         operations = dict.fromkeys(OPERATION_FIELDS, 0)
                     for field in OPERATION_FIELDS:
                         operations[field] += activity.get(field, 0)
+        other_editors = edited - {row["reviewer"]}
         valid = (completed == len(jobs) and all(j["assignee"] == row["reviewer"] for j in jobs)
                  and _analytics_after_completion(first["updated"], group["events_synced"]))
-        seconds = timed[row["reviewer"]] / 1000 if valid and set(timed) == {row["reviewer"]} else None
+        seconds = (timed[row["reviewer"]] / 1000
+                   if valid and row["reviewer"] in timed and not other_editors else None)
         entries.append({
             "reviewer": row["reviewer"], "method": row["method"], "subset": row["subset"],
             "images": len(jobs), "completed": completed, "state": first["state"],
             "job_url": first["url"], "seconds": seconds,
+            "synced": snapshot["synced"], "events_pending": bool(group["events_pending"]),
             "seconds_per_image": seconds / len(jobs) if seconds is not None else None,
             "operations": operations if valid else None,
             "error": snapshot["error"] or group["events_error"] or (
-                "Analytics ghi nhận nhiều người làm trên job này." if set(timed) - {row["reviewer"]} else None),
+                "Analytics ghi nhận nhiều người làm trên job này." if other_editors else None),
         })
     images = sum(e["images"] for e in entries)
     seconds = sum(e["seconds"] for e in entries) if all(e["seconds"] is not None for e in entries) else None

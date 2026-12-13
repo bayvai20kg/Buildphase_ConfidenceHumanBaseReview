@@ -1,6 +1,7 @@
 """Local BDD100K review workspace. Run from the repository root with python -m review_demo.app."""
 import base64
 import csv
+import hashlib
 import io
 import json
 import math
@@ -16,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from PIL import Image
@@ -24,17 +25,28 @@ from PIL import Image
 from scripts.review_policy import CLASSES, match_predictions, score_image
 from review_demo import cvat_workflow, gt_cross, sample, timing_study
 from review_demo.cvat import Client, CvatError, settings as cvat_settings
+from review_demo.results import load_calibration, load_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).parent / "web"
-STATE = Path(os.environ.get("M29_DEMO_STATE", ROOT / "review_demo" / ".local"))
 MAX_BATCH_IMAGES = 150
-CAL = json.loads((ROOT / "results/calib/calibration_summary_platt.json").read_text())
+CAL = load_calibration(ROOT)
+PROVENANCE = CAL.get("prediction_provenance", {})
+IS_SESSION4 = PROVENANCE.get("checkpoint") == "stage5-session.4"
+if (CAL.get("policy_version") != "expected_error_nonnegative_ls_calib_v1"
+        or not (IS_SESSION4 or PROVENANCE.get("epoch") == 11)):
+    raise RuntimeError("Cần calibration_summary_platt.json của Stage 5 epoch 11 hoặc session.4.")
+STATE_FOLDER = "stage5_session4" if IS_SESSION4 else "stage5_epoch11"
+STATE = Path(os.environ.get("M29_DEMO_STATE", ROOT / "review_demo" / ".local" / STATE_FOLDER))
+DEFAULT_WEIGHTS = ROOT / ("models/weights/best.pt" if IS_SESSION4 else "models/stage5_epoch11_best.pt")
 TAU = CAL["cutoffs_final_from_calib"]["0.4"]["C_platt_5flags"]
 LOCK = threading.Lock()
 
 
 def poll_cvat(stop):
+    # Opening a local backup offline must not overwrite the saved CVAT sync status.
+    if not cvat_settings()["enabled"]:
+        return
     while not stop.is_set():
         with closing(db()) as conn:
             batches = [row[0] for row in conn.execute("""
@@ -92,15 +104,15 @@ def insert_batch(conn, bid, name, source, rate, items):
     conn.execute("INSERT INTO batches VALUES(?,?,?,?)", (bid, name, source, rate))
     without_gt = []
     for index, (name, data, mime, w, h, preds, gt) in enumerate(items):
-        policy = score_image(preds, "bdd100k", CAL["platt_T_star"], CAL["platt_b_star"])
+        policy = score_image(preds, "bdd100k", CAL["platt_T_star"], CAL["platt_b_star"], CAL["risk_model"])
         risk = policy["C_platt_5flags"]
         tid = f"{bid}-{index}"
         errors = match_predictions(preds, gt)[0] if gt is not None else None
         route = "auto"
-        if gt is None:
-            without_gt.append(tid)
-        elif risk >= TAU:
+        if risk >= TAU:
             route = "review"
+        elif gt is None:
+            without_gt.append(tid)
         elif errors["total"]:
             route = "gt_check"
         conn.execute("""INSERT INTO tasks(id,batch,name,image,mime,w,h,preds,gt,risk,flags,route,errors)
@@ -126,15 +138,19 @@ def initialize():
             UNION ALL SELECT 1 FROM deleted_defaults WHERE id='pilot'
         """).fetchone():
             return
-        cache_path = ROOT / "results/pilot/pilot_cache.json"
-        if not cache_path.is_file():
+        pilot_dir = Path(os.environ.get("M29_DATASET_DIR", ROOT / "dataset")) / "pilot"
+        if not pilot_dir.is_dir():
             return
-        cache = json.loads(cache_path.read_bytes())
+        pilot_dir = pilot_dir.resolve()
         items = []
-        available = [r for r in cache if r["domain"] == "bdd100k"
-                     and (ROOT / "dataset/pilot" / r["rel_path"]).is_file()]
-        for r in random.Random(42).sample(available, min(48, len(available))):
-            path = ROOT / "dataset/pilot" / r["rel_path"]
+        available = []
+        for r in load_pilot(ROOT, PROVENANCE):
+            if r["domain"] != "bdd100k":
+                continue
+            path = pilot_dir / r["rel_path"]
+            if path.is_file() and path.resolve().is_relative_to(pilot_dir):
+                available.append((r, path))
+        for r, path in random.Random(42).sample(available, min(48, len(available))):
             with Image.open(path) as im:
                 w, h = im.size
             items.append((path.name, path.read_bytes(), "image/jpeg", w, h, r["preds"], r["gt"]))
@@ -213,6 +229,31 @@ def public_task(row):
     return item
 
 
+def timing_children(conn, bid):
+    return [row["batch"] for row in conn.execute(
+        "SELECT batch FROM timing_sessions WHERE parent=? AND method='manual' ORDER BY subset",
+        (bid,),
+    )]
+
+
+def timing_cvat_snapshot(conn, bid, children):
+    snapshots = [s for s in (cvat_workflow.status(conn, child) for child in children) if s]
+    if not snapshots:
+        return None
+    routes_by_name = {
+        row["name"]: row["route"]
+        for row in conn.execute("SELECT name, route FROM tasks WHERE batch=?", (bid,))
+    }
+    return {
+        "practice": all(s["practice"] for s in snapshots),
+        "lite": any(s["lite"] for s in snapshots),
+        "task_mode": any(s["task_mode"] for s in snapshots),
+        "groups": [group for s in snapshots for group in s["groups"]],
+        "jobs": [{**job, "route": routes_by_name.get(job["name"], job["route"])}
+                 for s in snapshots for job in s["jobs"]],
+    }
+
+
 @app.get("/api/batches/{bid}/tasks")
 def tasks(bid: str):
     with closing(db()) as conn:
@@ -223,6 +264,24 @@ def tasks(bid: str):
                             FROM tasks t LEFT JOIN cvat_jobs j ON j.task=t.id
                             WHERE t.batch=? ORDER BY t.rowid""", (bid,))
         result = {row["id"]: public_task(row) for row in rows}
+        children = timing_children(conn, bid)
+        if children:
+            by_name = {r["name"]: r for r in result.values()}
+            slots = ",".join("?" for _ in children)
+            for child in conn.execute(f"""
+                SELECT t.name, j.labels, j.assignee, j.updated, j.job_id, j.state, j.member
+                FROM tasks t JOIN cvat_jobs j ON j.task=t.id
+                WHERE t.batch IN ({slots})
+            """, children):
+                target = by_name.get(child["name"])
+                if not target:
+                    continue
+                target["labels"] = json.loads(child["labels"]) if child["labels"] is not None else None
+                target["reviewer"] = child["assignee"] or child["member"]
+                target["saved"] = child["updated"] if child["labels"] is not None else None
+                target["job_id"] = child["job_id"]
+                target["cvat_state"] = child["state"]
+                target["assigned_member"] = child["member"]
         for r in result.values():
             r["history"] = []
         for event in conn.execute("""SELECT e.* FROM events e JOIN tasks t ON t.id=e.task
@@ -313,9 +372,13 @@ def save(tid: str, body: dict):
 
 @lru_cache(maxsize=1)
 def detector():
-    weights = Path(os.environ.get("M29_MODEL_WEIGHTS", ROOT / CAL["weights"]))
+    weights = Path(os.environ.get("M29_MODEL_WEIGHTS", DEFAULT_WEIGHTS))
     if not weights.is_file():
         raise HTTPException(422, "Không có checkpoint YOLO. Hãy nạp manifest có preds cho từng ảnh.")
+    with weights.open("rb") as model_file:
+        digest = hashlib.file_digest(model_file, "sha256").hexdigest()
+    if digest != PROVENANCE["weights_sha256"]:
+        raise HTTPException(422, "Checkpoint YOLO không khớp với bản CALIB đang dùng.")
     try:
         from ultralytics import YOLO
     except ImportError as exc:
@@ -323,8 +386,8 @@ def detector():
     return YOLO(str(weights))
 
 
-def sync_cvat(bid, *, fresh=False):
-    cvat_workflow.sync(db, bid, CLASSES, original_labels, validate_boxes, fresh=fresh)
+def sync_cvat(bid, *, fresh=False, wait=False):
+    cvat_workflow.sync(db, bid, CLASSES, original_labels, validate_boxes, fresh=fresh, wait=wait)
 
 
 @app.get("/api/batches/{bid}/cvat")
@@ -334,10 +397,13 @@ def cvat_status(bid: str):
 
 
 @app.post("/api/batches/{bid}/cvat/sync", status_code=202)
-def cvat_sync(bid: str, background: BackgroundTasks):
+def cvat_sync(bid: str, background: BackgroundTasks, wait: bool = False):
     status = cvat_status(bid)
     if not status or status["practice"]:
         raise HTTPException(404, "Lô này chưa giao lên CVAT.")
+    if wait:
+        sync_cvat(bid, wait=True)
+        return JSONResponse(cvat_status(bid))
     background.add_task(sync_cvat, bid)
     return {"queued": True}
 
@@ -441,28 +507,123 @@ def timing_status(bid: str):
 
 
 @app.post("/api/batches/{bid}/timing/sync", status_code=202)
-def sync_timing(bid: str, background: BackgroundTasks):
+def sync_timing(bid: str, background: BackgroundTasks, wait: bool = False):
     with closing(db()) as conn:
         children = conn.execute("SELECT batch FROM timing_sessions WHERE parent=? AND method='manual'", (bid,)).fetchall()
     if not children:
         raise HTTPException(404, "Lô chưa được giao để đo thời gian.")
+    if wait:
+        for child in children:
+            sync_cvat(child["batch"], wait=True)
+        return JSONResponse(timing_status(bid))
     for child in children:
         background.add_task(sync_cvat, child["batch"])
     return {"queued": True}
 
 
+def _cvat_timing_entry(snapshot, member, method, subset):
+    jobs = [job for job in snapshot["jobs"] if job["member"] == member]
+    if not jobs:
+        return None
+    completed = sum(job["returned"] for job in jobs)
+    assignee = next((job["assignee"] for job in jobs if job["assignee"]), None)
+    actor = member
+    if all(member not in job["activity"] for job in jobs) and assignee:
+        actor = assignee
+    milliseconds = None
+    operations = None
+    for job in jobs:
+        activity = job["activity"].get(actor)
+        if not activity:
+            continue
+        ms = activity.get("milliseconds")
+        if ms is not None:
+            milliseconds = (milliseconds or 0) + ms
+        if operations is None:
+            operations = dict.fromkeys(timing_study.OPERATION_FIELDS, 0)
+        for field in timing_study.OPERATION_FIELDS:
+            operations[field] += activity.get(field, 0)
+    seconds = milliseconds / 1000 if milliseconds is not None else None
+    return {
+        "reviewer": actor,
+        "method": method,
+        "subset": subset,
+        "images": len(jobs),
+        "completed": completed,
+        "seconds": seconds,
+        "seconds_per_image": seconds / completed if seconds is not None and completed else None,
+        "job_url": next((job["url"] for job in jobs if job["url"]), None),
+        "operations": operations,
+    }
+
+
+def batch_timing_sessions(conn, bid):
+    if not conn.execute("SELECT 1 FROM batches WHERE id=?", (bid,)).fetchone():
+        raise HTTPException(404, "Không tìm thấy dữ liệu")
+    manual = timing_study.status(conn, bid)
+    if manual:
+        return manual["sessions"], "timing-manual.csv"
+    snapshot = cvat_workflow.status(conn, bid)
+    if snapshot:
+        method = "sample" if snapshot["practice"] else "review"
+        entries = [
+            entry for index, group in enumerate(snapshot["groups"], start=1)
+            if (entry := _cvat_timing_entry(snapshot, group["member"], method, str(index)))
+        ]
+        return entries, "timing-review.csv"
+    run = conn.execute("SELECT batch_a, batch_b FROM gt_cross_runs WHERE parent=?", (bid,)).fetchone()
+    if run:
+        adj = conn.execute("SELECT batch FROM gt_cross_adjudications WHERE parent=?", (bid,)).fetchone()
+        sides = [("A", run["batch_a"]), ("B", run["batch_b"])]
+        if adj:
+            sides.append(("C", adj["batch"]))
+        entries = []
+        for side, child in sides:
+            child_snapshot = cvat_workflow.status(conn, child)
+            if child_snapshot and child_snapshot["groups"]:
+                entry = _cvat_timing_entry(child_snapshot, child_snapshot["groups"][0]["member"], "gt_cross", side)
+                if entry:
+                    entries.append(entry)
+        return entries, "timing-gt-cross.csv"
+    total_images = conn.execute("SELECT COUNT(*) FROM tasks WHERE batch=?", (bid,)).fetchone()[0]
+    entries = []
+    for row in conn.execute("""
+        SELECT e.reviewer, COUNT(DISTINCT e.task) AS completed, SUM(e.seconds) AS seconds
+        FROM events e JOIN tasks t ON t.id=e.task
+        WHERE t.batch=?
+        GROUP BY e.reviewer
+        ORDER BY MIN(e.rowid)
+    """, (bid,)):
+        completed = row["completed"]
+        seconds = float(row["seconds"]) if row["seconds"] is not None else None
+        entries.append({
+            "reviewer": row["reviewer"],
+            "method": "local",
+            "subset": "",
+            "images": total_images,
+            "completed": completed,
+            "seconds": seconds,
+            "seconds_per_image": seconds / completed if seconds is not None and completed else None,
+            "job_url": None,
+            "operations": None,
+        })
+    return entries, "timing-local.csv"
+
+
 @app.get("/api/batches/{bid}/timing/export")
+@app.get("/api/batches/{bid}/export/timing")
 def export_timing(bid: str):
-    result = timing_status(bid)
+    with closing(db()) as conn:
+        sessions, filename = batch_timing_sessions(conn, bid)
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     fields = ("reviewer", "method", "subset", "images", "completed", "seconds", "seconds_per_image", "job_url")
     writer.writerow([*fields, *(f"boxes_{key}" for key in timing_study.OPERATION_FIELDS)])
-    for session in result["sessions"]:
+    for session in sessions:
         operations = session["operations"] or {}
         writer.writerow(csv_cells([*(session[key] for key in fields),
                                    *(operations.get(key) for key in timing_study.OPERATION_FIELDS)]))
-    return csv_response(output, filename="timing-manual.csv")
+    return csv_response(output, filename=filename)
 
 
 @app.post("/api/batches/{bid}/gt-cross", status_code=202)
@@ -604,7 +765,8 @@ def upload(body: dict, background: BackgroundTasks):
                 pred = r.get("preds")
                 if pred is None:
                     with LOCK:
-                        result = detector().predict(im.convert("RGB"), imgsz=1280, conf=0.10, verbose=False)[0].boxes
+                        result = detector().predict(im.convert("RGB"), imgsz=1280, conf=0.10, iou=0.70,
+                                                    max_det=300, quantize=32, verbose=False)[0].boxes
                     pred = [dict(cls=int(c), conf=float(p), box=b) for c,p,b in
                             zip(result.cls.tolist(), result.conf.tolist(), result.xyxy.tolist())]
             gt = r.get("gt")
@@ -630,19 +792,21 @@ def original_labels(row):
 def export(bid: str, kind: str):
     if kind not in ("csv", "json", "reviewed", "candidates"):
         raise HTTPException(404, "Không tìm thấy dữ liệu")
-    if kind in ("reviewed", "candidates"):
-        with closing(db()) as conn:
+    with closing(db()) as conn:
+        children = timing_children(conn, bid)
+        if kind in ("reviewed", "candidates"):
             tracked = conn.execute("""
                 SELECT 1 FROM gt_cross_runs WHERE ? IN (parent,batch_a,batch_b)
                 UNION ALL SELECT 1 FROM gt_cross_adjudications WHERE batch=?
-                UNION ALL SELECT 1 FROM timing_sessions WHERE ? IN (parent,batch)
+                UNION ALL SELECT 1 FROM timing_sessions WHERE batch=?
             """, (bid, bid, bid)).fetchone()
-            if tracked:
+            if tracked or (children and kind == "candidates"):
                 raise HTTPException(422, "Lô GT chéo và lô đo thời gian dùng báo cáo riêng.")
-    cvat = cvat_status(bid)
+        cvat = timing_cvat_snapshot(conn, bid, children) if children else cvat_workflow.status(conn, bid)
     if cvat and not cvat["practice"] and kind != "csv":
         try:
-            sync_cvat(bid, fresh=True)
+            for target_bid in (children or [bid]):
+                sync_cvat(target_bid, fresh=True)
         except CvatError as exc:
             raise HTTPException(409, str(exc)) from exc
     rows = tasks(bid)
@@ -722,6 +886,8 @@ def export(bid: str, kind: str):
                 included.append({"id":key,"name":r["name"],"image":"images/"+key+extension,
                                  "reviewer":r["reviewer"],"job_id":r["job_id"],"revision":r["revision"]})
             archive.writestr("manifest.json",json.dumps({"source":source,"classes":CLASSES,"purpose":kind,
+                "scoring_policy": {"version": CAL["policy_version"], "tau": TAU,
+                                   "calibration_checkpoint": CAL["prediction_provenance"]},
                 "synthetic":source=="sample", "eligible_for_real_training":source=="production" and kind=="candidates",
                 "included":included,"excluded_by_duplicate_screen":skipped},ensure_ascii=False,indent=2))
         if kind == "candidates":
@@ -774,7 +940,7 @@ def protected_images():
 
 @app.get("/")
 def index():
-    return FileResponse(WEB/"index.html")
+    return FileResponse(WEB/"index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/guide")
@@ -786,8 +952,28 @@ app.mount("/assets",StaticFiles(directory=WEB),name="assets")
 
 if __name__ == "__main__":
     import argparse
+    import errno
+    import socket
     import uvicorn
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--port", type=int, help="Use a specific port. By default, try 8765 first.")
     args = parser.parse_args()
-    uvicorn.run(app,host="127.0.0.1",port=args.port)
+    host = "127.0.0.1"
+    port = args.port if args.port is not None else 8765
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.bind((host, port))
+        except OSError as exc:
+            if exc.errno not in (errno.EADDRINUSE, 10048):
+                raise
+            if args.port is not None:
+                parser.exit(3, f"Cổng {port} đang được sử dụng. Chọn cổng khác hoặc bỏ -Port.\n")
+            listener.bind((host, 0))
+            print(f"Cổng {port} đang được sử dụng. Mini web đã chọn cổng trống.", flush=True)
+        actual_port = listener.getsockname()[1]
+        print(f"Mở mini web: http://{host}:{actual_port}/", flush=True)
+        server = uvicorn.Server(uvicorn.Config(app, host=host, port=actual_port))
+        server.run(sockets=[listener])
+        if not server.started:
+            raise SystemExit(3)
