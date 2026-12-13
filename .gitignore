@@ -1,26 +1,27 @@
-# Dataset archives & extracted heavy data (do not push >100MB files to GitHub)
-dataset/*.zip
-dataset/_archive/
-dataset/train/*
-!dataset/train/labels/
-dataset/train/labels/*
-!dataset/train/labels/*.json
+# Raw images, private CVAT exports and local workspaces
+/dataset/*.zip
+/dataset/train/
+/dataset/*/images/
+/dataset/_archive/
+/dataset/bdd*/
+/dataset/train_expanded/
+/dataset/labels/
+/cvat_đo/
+/kaggle_upload/
+/archive/
+/tmp/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*
+!.env.example
 
-dataset/calib/*
-!dataset/calib/annotations_bdd10.json
-
-dataset/eval/*
-!dataset/eval/annotations_bdd10.json
-
-dataset/pilot/*
-!dataset/pilot/annotations_bdd10.json
-results/pilot/cvat_upload_100_images/
-dataset/bdd_remaining_det/
-dataset/labels/
-kaggle_upload/
-dataset/bdd100k/
-dataset/bdd100k_labels_release/
-dataset/bdd100k_seg/
+# Commit Kaggle result archives once. Unpacked caches are local.
+/results/calib/
+/results/eval/
+/results/pilot/
+/results/gt_audit/
 
 # Training outputs, checkpoints & working directories
 *_work/
@@ -30,17 +31,16 @@ runs*/
 *.pth
 *.mp4
 clip/
-!models/**/*.pt
-models/raw_weight/sam3.pt
-!kaggle/*.ipynb
-!kaggle/**/*.ipynb
+!models/weights/best.pt
+/models/*.zip
 
 # Python & Jupyter cache
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+.pytest_cache/
 .ipynb_checkpoints/
 .DS_Store
 Thumbs.db
 
-# GT audit: generated CVAT tasks (rebuild with scripts/gt_audit/export_cvat.py) and staged images
-results/gt_audit/cvat/
+~$*

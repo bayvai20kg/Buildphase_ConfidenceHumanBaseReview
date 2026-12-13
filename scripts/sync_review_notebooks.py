@@ -6,10 +6,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = {"review-policy-core": "review_policy.py", "review-evaluation": "review_evaluation.py",
-           "pilot-audit": "pilot_audit.py"}
-NOTEBOOKS = {"3_calib": ("review-policy-core",), "4_eval": ("review-policy-core", "review-evaluation"),
-             "5_pilot": tuple(MODULES)}
+COMMON = ("review_policy", "review_evaluation", "stage5_review_metrics")
+NOTEBOOKS = {"calib": COMMON, "eval": COMMON, "pilot": (*COMMON, "pilot_audit")}
 
 
 def sync(check):
@@ -22,7 +20,7 @@ def sync(check):
             cells = [cell for cell in nb["cells"] if tag in cell["metadata"].get("tags", [])]
             if len(cells) != 1:
                 raise ValueError(f"{path.name}: expected exactly one cell tagged {tag}")
-            source = (ROOT / "scripts" / MODULES[tag]).read_text(encoding="utf-8").splitlines(True)
+            source = (ROOT / "scripts" / f"{tag}.py").read_text(encoding="utf-8").splitlines(True)
             if cells[0]["source"] != source:
                 changed = True
                 cells[0]["source"] = source

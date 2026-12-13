@@ -2,27 +2,18 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản guideline | `v1.0` (bản nháp chờ duyệt, 08/12/2026) |
-| Áp dụng cho policy | `final_expected_error_sum_5flags` @ commit `1366018` (sẽ đổi tên thành `policy_v1` khi đóng băng ở WBS 4.2.1, xem `docs/decision_log.md` D06) |
-| Tham số đã khóa | Platt `T* = 0,6650`, `b* = 0,8718` (D09); ngưỡng rủi ro `τ* = 9,7721` (D12); nguồn: `results/calib/review_policy_config.json` |
+| Phiên bản guideline | `Stage 5 session 4` (13/12/2026) |
+| Áp dụng cho policy | Điểm C fit trên CALIB Stage 5 session 4 |
+| Tham số đã khóa | Platt `T* = 0,527667`, `b* = 1,373039`, ngưỡng C `τ* = 11,59535` theo [D18](../docs/decision_log.md) |
 | Người soạn / duyệt | Khang (soạn), Chi (QC/QA) |
 
-> **Áp dụng cho:** hệ thống *Confidence-Based Human Review* trên **BDD100K** (chính thức) và **KITTI** (chỉ tham khảo, xem Mục 4), dùng **CVAT** với pre-label từ **`YOLOv11l` Stage 3, 1280 px**.
+> **Áp dụng cho** hệ thống *Confidence-Based Human Review* trên **BDD100K** và **KITTI** (đối chiếu 5 lớp chung), dùng **CVAT** với pre-label từ **YOLO11l Stage 5 session 4, 1280 px**.
 > **Phạm vi:** chỉ **2D bounding box** cho **10 lớp giao thông**.
 > **Quy ước số:** trong văn bản dùng dấu phẩy thập phân (`0,55`) và dấu chấm hàng nghìn (`1.500`); trong `code`, tên trường và file cấu hình giữ dấu chấm thập phân (`0.55`).
 
-### Thay đổi so với bản trước (commit `1366018`)
-- Bỏ quy tắc "không gán vật thể nhỏ hơn 15 × 15 px". Chuẩn gán nhãn bây giờ theo GT BDD, là GT dùng để chấm mọi chỉ số. Ngưỡng 225 px² chỉ dùng để bật cờ.
-- Reviewer phải rà **toàn bộ ảnh**. Cờ chỉ cho biết nên xem chỗ nào trước.
-- Thêm cờ thứ 6 `high_risk_density`, ghi rõ ngưỡng nào dùng confidence thô, ngưỡng nào dùng `p_cal`.
-- Viết lại Mục 5: pilot theo `docs/pilot_protocol.md`, spot-check theo từng bước, vòng siết ngưỡng có điều kiện dừng.
-- Mục 4: KITTI chỉ để tham khảo, thêm bảng map lớp.
-
----
-
 ## 1. Danh mục 10 lớp và ranh giới các cặp dễ nhầm
 
-Nhãn và màu đã cấu hình sẵn trong [cvat_classes.json](../cvat_classes.json). CVAT map nhãn theo **tên lớp**. ID 0–9 bên dưới là ID của model; file COCO export đánh `category_id` từ 1 đến 10.
+Nhãn và màu đã cấu hình sẵn trong [cvat_classes.json](cvat_classes.json). CVAT map nhãn theo **tên lớp**. ID 0–9 bên dưới là ID của model; file COCO export đánh `category_id` từ 1 đến 10.
 
 | ID | Lớp | Định nghĩa ngắn gọn | Lưu ý tránh nhầm |
 |---:|---|---|---|
@@ -57,15 +48,15 @@ Nhãn và màu đã cấu hình sẵn trong [cvat_classes.json](../cvat_classes.
    - Mỗi vật thể thật chỉ có **1 box**. Box thứ hai trên cùng vật thể bị chấm là lỗi (ghép 1–1, xem Mục 5C).
    - **Không** gán ảnh phản chiếu trên gương, kính tòa nhà, hay bóng trên mặt đường.
 
-Ảnh minh họa có sẵn trong repo: [results/eval/visual_rejected/](../results/eval/visual_rejected/) (bỏ sót, nhầm lớp, box lệch, box thừa) và [models/visual/](../models/visual/) (so sánh pre-label với GT).
+Mở [Review Studio](../review_demo/README.md) để xem ảnh, nhãn gợi ý và GT.
 
 ---
 
 ## 3. Review theo cờ trên CVAT
 
-Ảnh vào **hàng đợi review** khi điểm rủi ro `≥ τ*`. Hàng đợi (`results/pilot/review_queue_pilot.json`) đã xếp theo `risk_score` giảm dần, và mỗi ảnh có danh sách cờ (`flags`) ở **mức ảnh**.
+Ảnh vào **hàng đợi review** khi điểm rủi ro `≥ τ*`. Hàng đợi (`review_queue_pilot.json trong results/stage5_session4_pilot_gt_goc_results.zip`) đã xếp theo `risk_score` giảm dần, và mỗi ảnh có danh sách cờ (`flags`) ở **mức ảnh**.
 
-> **Quy tắc bắt buộc:** cờ chỉ cho biết **nên xem chỗ nào trước**. Trước khi lưu, reviewer phải **rà toàn bộ ảnh** và sửa mọi lỗi thấy được theo Mục 1–2. Lý do: chỉ số O2 (tỷ lệ lỗi bắt được) được tính với giả định mọi lỗi trong ảnh đã review đều đã được sửa.
+> **Quy tắc bắt buộc:** cờ chỉ cho biết **nên xem chỗ nào trước**. Trước khi lưu, reviewer phải **rà toàn bộ ảnh** và sửa mọi lỗi thấy được theo Mục 1–2. O2 đo tỷ lệ lỗi có trong hàng đợi. Chất lượng sau rà được đo bằng cách đối chiếu nhãn đã lưu với GT.
 
 **Reviewer xem cờ và confidence ở đâu:** bản cấu hình CVAT hiện tại chưa hiển thị cờ hay confidence trên ảnh. Người xuất job (Khang hoặc Phú) phải làm một trong hai việc sau trước khi giao job:
 - gắn cờ vào tên job hoặc tag mức ảnh trong CVAT, hoặc
@@ -75,14 +66,14 @@ Nếu không có cờ, reviewer vẫn làm đúng quy tắc rà toàn ảnh.
 
 Điều kiện bật cờ được tính trong `scripts/review_policy.py` (`score_image`). "Box tin cậy" là box có confidence thô `≥ 0,25`. "Ứng viên yếu" là box có confidence thô trong khoảng `[0,10; 0,25)`.
 
-| Cờ (`flag`) | Điều kiện bật | Tỷ lệ trong hàng đợi PILOT (3.273 ảnh BDD + KITTI) | Việc reviewer làm |
+| Cờ (`flag`) | Điều kiện bật | Tỷ lệ trong hàng đợi PILOT (3.253 ảnh BDD + KITTI) | Việc reviewer làm |
 |---|---|---:|---|
-| `spatial_overlap` | Có cặp box tin cậy cùng lớp với IoU **> 0,55**, hoặc khác lớp với IoU **> 0,70** | 22% | Xem cặp box chồng nhau: xóa box thừa, giữ 1 box khít nhất và đúng lớp. |
-| `false_negative_risk` | Có **≥ 8** ứng viên yếu (confidence **thô**) | 72% | Quét vùng đông xe, vỉa hè khuất bóng, cuối đường: vẽ bổ sung `person`, `car`, `traffic sign`, `traffic light` bị bỏ sót. |
-| `rare_class` | Có box tin cậy thuộc `bike`, `motor`, `rider`, `bus`, `train` | 38% | Kiểm ranh giới lớp: `rider` tách khỏi `bike`/`motor`, `bus` không nhầm `truck`/`car`, `train` không nhầm `bus`. |
-| `low_confidence` | Có box tin cậy với `p_cal` (sau Platt) **< 0,55**, hoặc ảnh không có box tin cậy nào | 99% | Kiểm các box confidence thấp: xóa box nền hoặc quảng cáo, sửa lớp sai. Nếu ảnh không có box nào, quét cả ảnh tìm vật thể bị sót. |
-| `abnormal_size` | Có box tin cậy diện tích **< 225 px²** | 92% | Zoom vào box nhỏ: **giữ và siết khít** nếu nhận ra được lớp; chỉ xóa nếu là nhiễu hoặc đốm sáng. |
-| `high_risk_density` | Không cờ nào ở trên bật, nhưng điểm cộng dồn vẫn `≥ τ*` | < 0,1% | Rà kỹ toàn ảnh. |
+| `spatial_overlap` | Có cặp box tin cậy cùng lớp với IoU **> 0,55**, hoặc khác lớp với IoU **> 0,70** | 71,5% | Xem cặp box chồng nhau: xóa box thừa, giữ 1 box khít nhất và đúng lớp. |
+| `false_negative_risk` | Có **≥ 8** ứng viên yếu (confidence **thô**) | 96,3% | Quét vùng đông xe, vỉa hè khuất bóng, cuối đường: vẽ bổ sung `person`, `car`, `traffic sign`, `traffic light` bị bỏ sót. |
+| `rare_class` | Có box tin cậy thuộc `bike`, `motor`, `rider`, `bus`, `train` | 45,0% | Kiểm ranh giới lớp: `rider` tách khỏi `bike`/`motor`, `bus` không nhầm `truck`/`car`, `train` không nhầm `bus`. |
+| `low_confidence` | Có box tin cậy với `p_cal` (sau Platt) **< 0,55**, hoặc ảnh không có box tin cậy nào | 99,5% | Kiểm các box confidence thấp: xóa box nền hoặc quảng cáo, sửa lớp sai. Nếu ảnh không có box nào, quét cả ảnh tìm vật thể bị sót. |
+| `abnormal_size` | Có box tin cậy diện tích **< 225 px²** | 88,8% | Zoom vào box nhỏ: **giữ và siết khít** nếu nhận ra được lớp; chỉ xóa nếu là nhiễu hoặc đốm sáng. |
+| `high_risk_density` | Không cờ nào ở trên bật, nhưng điểm cộng dồn vẫn `≥ τ*` | 0,0% | Rà kỹ toàn ảnh. |
 
 Vì `low_confidence` và `abnormal_size` gần như ảnh nào cũng có, thứ tự ưu tiên thực tế là: `spatial_overlap` → `false_negative_risk` → `rare_class` → phần còn lại của ảnh.
 
@@ -92,7 +83,7 @@ Vì `low_confidence` và `abnormal_size` gần như ảnh nào cũng có, thứ 
 3. Rà lại toàn ảnh một lượt.
 4. Lưu (`Ctrl + S`), chuyển sang ảnh tiếp theo.
 
-Thời gian mỗi ảnh **chưa có số đo**. `pilot_protocol.md` đang giả định 60–90 giây/ảnh; số chính thức lấy từ pilot (Mục 5A).
+Trên 150 ảnh CVAT, gán từ đầu mất 250,45 giây/ảnh và rà nhãn mất 88,19 giây/ảnh. Xem [báo cáo, trang 7–8](../docs/M29_Bao_cao_Stage5_Nhom57_CVAT.pdf).
 
 **Ca khó và báo cáo:** khi không chắc (lớp, che khuất, ảnh lỗi), làm theo quy tắc gần nhất, ghi mã ngắn vào cột `notes` (ví dụ `car_truck_uncertain`, `occluded_unsure`, `bad_image`), rồi báo người phân xử là Khang. Không tự đặt quy tắc mới.
 
@@ -102,7 +93,7 @@ Thời gian mỗi ảnh **chưa có số đo**. `pilot_protocol.md` đang giả 
 
 Mỗi tập EVAL và PILOT có **1.500 ảnh KITTI** (`1224 × 370`, không dùng để train). KITTI chỉ dùng để **thử độ chịu đổi miền (domain shift)**. KITTI **không** dùng để đánh giá đạt/không đạt, và **không** gộp vào O1–O4.
 
-- **Cách chọn hàng đợi KITTI:** lấy **40% ảnh có điểm rủi ro cao nhất**, không dùng `τ*` (`kaggle/5_pilot.ipynb`). Platt fit trên BDD làm ECE trên KITTI xấu đi (từ 0,2319 lên 0,3355), nên điểm rủi ro trên KITTI chỉ dùng để xếp thứ tự.
+- **Cách chọn hàng đợi KITTI:** lấy **40% ảnh có điểm rủi ro cao nhất**, không dùng `τ*` (`kaggle/pilot.ipynb`). Platt fit trên BDD làm ECE trên KITTI xấu đi (từ 0,2002 lên 0,3536), nên điểm rủi ro trên KITTI chỉ dùng để xếp thứ tự.
 - **Map lớp KITTI sang 10 lớp** (`scripts/prepare_datasets_22k.py`):
 
 | KITTI | Lớp dùng | Ghi chú |
@@ -121,20 +112,15 @@ Mỗi tập EVAL và PILOT có **1.500 ảnh KITTI** (`1224 × 370`, không dùn
 
 ## 5. Pilot, log thời gian, spot-check 5% và vòng siết ngưỡng
 
-### A. Pilot và log thời gian
-- **Nguồn quy trình duy nhất:** `docs/pilot_protocol.md` (WBS 6.1.2, đang chờ mentor đồng ý). Cỡ batch, cách chia nhánh hàng đợi (Q) và tự chấp nhận (R), seed, ảnh khởi động, cách đo giây/ảnh: **làm theo protocol**. Mục này chỉ nêu các trường phải ghi.
-- File log: `results/pilot/cvat_pilot_timing_log.csv` cho ảnh review, `results/pilot/cvat_pilot_spot_timing_log.csv` cho ảnh spot-check. Mỗi ảnh ghi:
-  - Đã có sẵn: `domain`, `rel_path`, `flags`, `n_pred_boxes` (số box ban đầu).
-  - Reviewer điền: `review_sec` (hoặc `spot_sec`) là số giây thực tế, từ lúc mở ảnh đến lúc chuyển ảnh tiếp theo; `notes`.
-  - **Cần thêm cột** (chưa có trong CSV hiện tại): `reviewer`, `n_added`, `n_deleted`, `n_box_edited`, `n_class_changed`.
-- **`manual_sec`** (thời gian gán từ đầu, dùng để tính % Time Saving) đo theo quy trình **riêng**: một người **chưa xem** ảnh đó, gán từ đầu không có pre-label, trên mẫu ngẫu nhiên lấy từ **toàn bộ** PILOT-BDD. Không đo trên ảnh hàng đợi, vì ảnh hàng đợi khó hơn trung bình nên sẽ làm Time Saving bị thổi phồng.
-- Estimator (`scripts/build_pilot_estimator.py`) tính phút công, số người và MAPE. MAPE cần **ít nhất 20 ảnh** có `review_sec`.
+### A. Đo thời gian trong CVAT
+
+Đối chiếu cùng 150 ảnh giữa lượt gán từ đầu (job 58–60) và lượt rà nhãn (job 32–34). Lô kiểm mẫu riêng có 147 ảnh hoàn tất (job 50–52). Cộng số giây của người được giao theo từng job rồi chia cho tổng số ảnh hoàn tất. Xem [số đo theo job](../results/cvat_timing.csv) và [D26–D28](../docs/decision_log.md).
 
 ### B. Spot-check 5% trên nhánh tự chấp nhận
-1. **Lấy mẫu:** chọn ngẫu nhiên **5% ảnh tự chấp nhận** của mỗi batch (PILOT-BDD: 191 / 3.827 ảnh). Ghi seed vào log. BDD và KITTI lấy mẫu và báo cáo **riêng**; chỉ BDD tính cho O4.
+1. **Lấy mẫu:** chọn ngẫu nhiên **5% ảnh tự chấp nhận** của mỗi batch (PILOT-BDD: 192 / 3.847 ảnh). Ghi seed vào log. BDD và KITTI lấy mẫu và báo cáo **riêng**; chỉ BDD tính cho O4.
 2. **Gán nhãn chuẩn:** QA (không phải người review batch đó) mở ảnh trong **job CVAT riêng** và sửa ảnh về đúng chuẩn Mục 1–2, như annotator chính. QA **không** xem cờ hay điểm rủi ro.
 3. **Chấm bằng script, không chấm bằng mắt:** so pre-label (chỉ box có confidence thô `≥ 0,25`) với bản QA bằng `match_predictions` (`scripts/review_policy.py`), tức ghép 1–1 tham lam theo confidence giảm dần (D10).
-4. **Ghi log** thời gian `spot_sec` cho mỗi ảnh.
+4. Ghi thời gian theo job và số ảnh hoàn tất.
 
 ### C. Bốn loại lỗi và cách tính
 Mỗi box dự đoán được ghép với **tối đa 1** box chuẩn chưa ghép, theo IoU lớn nhất:
@@ -146,12 +132,12 @@ Mỗi box dự đoán được ghép với **tối đa 1** box chuẩn chưa gh�
 - **Mật độ lỗi** = (tổng 4 loại lỗi trong mẫu) / (tổng box chuẩn trong mẫu) × 100, đơn vị lỗi/100 GT. Ảnh không có box chuẩn mà có box thừa vẫn cộng lỗi vào tử số.
 - **CI 95%** tính theo **cụm ảnh**, có hiệu chỉnh lấy mẫu hữu hạn (`scripts/pilot_audit.py`, `spot_check`).
 
-### D. Vòng siết ngưỡng (chỉ chạy khi mentor đã duyệt trần)
-- Trần nằm ở `production_audit.approved_ceiling_errors_per_100_gt` trong `review_policy_config.json`. **Khi trần còn `null`, dùng nguyên `τ*` đã khóa và không siết.**
-- Khi trần đã có, mà **cận trên CI 95%** của spot-check **vượt trần**:
-  1. Nhân `τ` với `0,85`. Lặp lại cho đến khi có thêm ảnh chuyển sang hàng đợi.
-  2. Chuyển các ảnh đó sang review.
-  3. Lấy **mẫu spot-check mới**, QA gán chuẩn lại theo 5B. Không dùng lại mẫu cũ.
-- **Điều kiện dừng:** cận trên `≤` trần; hoặc toàn bộ ảnh đã vào review; hoặc nhân thêm cũng không thay đổi hàng đợi. Code có giới hạn an toàn 64 vòng.
-- **Người quyết:** Khang chạy, Chi duyệt. **Mỗi lần siết là một dòng mới trong `docs/decision_log.md`**, ghi `τ` mới và kết quả spot-check, trước khi áp dụng (RULE-06).
-- Báo cáo giữ riêng kết quả ở `τ*` ban đầu và kết quả sau mỗi lần siết. Trên PILOT, `pilot_audit.feedback_loop` chỉ **mô phỏng** quy trình này bằng GT có sẵn.
+### D. Kiểm soát C1 trên BDD100K
+
+Trần nội bộ là 44,4 lỗi/100 GT tự chấp nhận. Dùng khoảng tin cậy 95% theo cụm ảnh để quyết định.
+
+- Cận trên ≤ 44,4 thì giữ ngưỡng.
+- Nếu cận dưới ≤ 44,4 và cận trên > 44,4 thì lấy thêm mẫu và tính lại trên mẫu gộp.
+- Cận dưới > 44,4 thì nhân ngưỡng với 0,85 và kiểm tra mẫu mới.
+
+Lưu quyết định vào [decision log](../docs/decision_log.md). Chạy `python scripts/m29_c1_stage5.py` để tái lập [kết quả kiểm tra](../docs/M29_C1_Stage5.json).

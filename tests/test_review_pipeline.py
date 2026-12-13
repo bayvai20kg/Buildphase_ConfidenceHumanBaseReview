@@ -3,10 +3,11 @@ import json
 import math
 import random
 import tempfile
+from zipfile import ZipFile
 import unittest
 from pathlib import Path
 
-from scripts import sync_review_config, sync_review_notebooks
+from scripts import sync_review_notebooks
 from scripts.build_pilot_estimator import build_estimator
 from scripts.pilot_audit import feedback_loop, spot_check, write_timing_manifest
 from scripts.review_policy import match_predictions, score_image
@@ -100,15 +101,17 @@ class ReviewPipelineTests(unittest.TestCase):
 
     def test_embedded_sources_and_frozen_results_agree(self):
         sync_review_notebooks.sync(check=True)
-        sync_review_config.sync(check=True)
-        base = Path(__file__).resolve().parents[1] / "results"
-        read = lambda name: json.loads((base / name).read_text(encoding="utf-8"))
-        calib = read("calib/calibration_summary_platt.json")
-        pilot = read("pilot/pilot_final_report.json")
+        results = Path(__file__).resolve().parents[1] / "results"
+        with ZipFile(results / "stage5_session4_calib_results.zip") as archive:
+            calib = json.loads(archive.read("calibration_summary_platt.json"))
+        with ZipFile(results / "stage5_session4_pilot_gt_goc_results.zip") as archive:
+            pilot = json.loads(archive.read("pilot_final_report.json"))
+            rows = archive.read("cvat_pilot_timing_log.csv").decode("utf-8-sig").splitlines()
+            timing = [row["file_name"] for row in csv.DictReader(rows)]
+            coco = json.loads(archive.read("cvat_pilot_sample_100_coco.json"))
+        self.assertEqual(pilot["prediction_provenance"], calib["prediction_provenance"])
+        self.assertEqual(pilot["risk_model"], calib["risk_model"])
         self.assertEqual(pilot["tau_bdd_star"], calib["locked_operating_point"]["tau_risk_star_policy_c"])
         self.assertEqual(pilot["platt"], {"T_star": calib["platt_T_star"], "b_star": calib["platt_b_star"]})
         self.assertEqual(pilot["matching_protocol"], calib["matching_protocol"])
-        with (base / "pilot/cvat_pilot_timing_log.csv").open(encoding="utf-8-sig", newline="") as file:
-            timing = [r["file_name"] for r in csv.DictReader(file)]
-        coco = read("pilot/cvat_pilot_sample_100_coco.json")
         self.assertEqual(timing, [im["file_name"] for im in coco["images"]])

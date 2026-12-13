@@ -4,6 +4,7 @@ import json
 import os
 import random
 import tempfile
+from zipfile import ZipFile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -35,13 +36,25 @@ def answer(xml_in, xml_out, decide, add_box=None):
 class GtAuditTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp())
-        find_suspects.main(["--repo", REPO, "--out", str(cls.tmp / "sus"), "--splits", "pilot"])
+        work = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.tmp = Path(work.name)
+        cls.repo = REPO
+        results = Path(REPO) / "results"
+        if not (results / "pilot/pilot_cache.json").exists():
+            cls.repo = str(cls.tmp)
+            for split in ("calib", "eval", "pilot"):
+                suffix = "" if split == "calib" else "_gt_goc"
+                archive = results / f"stage5_session4_{split}{suffix}_results.zip"
+                name = "calibration_summary_platt.json" if split == "calib" else f"{split}_cache.json"
+                with ZipFile(archive) as data:
+                    data.extract(name, cls.tmp / "results" / split)
+        find_suspects.main(["--repo", cls.repo, "--out", str(cls.tmp / "sus"), "--splits", "pilot"])
 
     def test_matching_identical_to_team_code(self):
-        rp, _, _ = import_repo(REPO)
+        rp, _, _ = import_repo(self.repo)
         for split in ("eval", "pilot"):
-            for it in load_cache(REPO, split):
+            for it in load_cache(self.repo, split):
                 counts, _ = rp.match_predictions(it["preds"], it["gt"], it["domain"])
                 pairs, fn = match_detailed(it["preds"], it["gt"], it["domain"])
                 mine = {k: sum(p["outcome"] == k for p in pairs) for k in ("tp", "wrong_cls", "loc_err", "fp_err")}
@@ -50,11 +63,11 @@ class GtAuditTests(unittest.TestCase):
 
     def test_calib_is_refused(self):
         with self.assertRaises(SystemExit):
-            load_cache(REPO, "calib")
+            load_cache(self.repo, "calib")
 
     def test_simulation_partitions(self):
         suspects = self.tmp / "sus"
-        cache = {i["rel_path"]: i for i in load_cache(REPO, "pilot")}
+        cache = {i["rel_path"]: i for i in load_cache(self.repo, "pilot")}
         images = read_csv(suspects / "images_pilot.csv")[:650]
         for partition in ("all", "auto", "review"):
             expected = {r["rel_path"] for r in images if partition == "all" or r["partition"] == partition}
@@ -75,7 +88,7 @@ class GtAuditTests(unittest.TestCase):
 
     def test_end_to_end_two_annotators_adjudication_and_rescore(self):
         t = self.tmp
-        export_cvat.main(["build", "--repo", REPO, "--suspects", str(t / "sus"), "--split", "pilot",
+        export_cvat.main(["build", "--repo", self.repo, "--suspects", str(t / "sus"), "--split", "pilot",
                           "--top-n", "30", "--out", str(t / "cvat"), "--chunk", "1000"])
         man = read_csv(t / "cvat" / "manifest.csv")
         self.assertEqual(sum(r["is_control"] == "1" for r in man if r["type"] != "doi_chung") >= 0, True)
@@ -90,7 +103,7 @@ class GtAuditTests(unittest.TestCase):
         xa, xb = t / "A.xml", t / "B.xml"
         answer(t / "cvat/task_01_A/annotations.xml", xa, a, add_box=(first,))
         answer(t / "cvat/task_01_B/annotations.xml", xb, b, add_box=(first,))
-        merge_reviews.main(["--repo", REPO, "--task-dir", str(t / "cvat"), "--a", str(xa), "--b", str(xb),
+        merge_reviews.main(["--repo", self.repo, "--task-dir", str(t / "cvat"), "--a", str(xa), "--b", str(xb),
                             "--out", str(t / "rev")])
         rep = json.loads((t / "rev/agreement.json").read_text())
         self.assertEqual(rep["status"].get("cho_phan_xu"), len(dis - {s for s in dis if a(s) == "gt_dung"}) or None)
@@ -99,13 +112,13 @@ class GtAuditTests(unittest.TestCase):
         # adjudicator sides with A
         xj = t / "ADJ.xml"
         answer(t / "rev/adjudication/annotations.xml", xj, a)
-        merge_reviews.main(["--repo", REPO, "--task-dir", str(t / "cvat"), "--a", str(xa), "--b", str(xb),
+        merge_reviews.main(["--repo", self.repo, "--task-dir", str(t / "cvat"), "--a", str(xa), "--b", str(xb),
                             "--adj", str(xj), "--out", str(t / "rev")])
         final = read_csv(t / "rev/decisions_final.csv")
         self.assertFalse([r for r in final if r["status"] == "cho_phan_xu"])
         rules = t / "rules.md"
         rules.write_text("test rules")
-        apply_and_rescore.main(["--repo", REPO, "--rules", str(rules), "--version", "t1", "--review", str(t / "rev"),
+        apply_and_rescore.main(["--repo", self.repo, "--rules", str(rules), "--version", "t1", "--review", str(t / "rev"),
                                 "--splits", "pilot", "--out", str(t / "gt")])
         ver = json.loads((t / "gt/pilot_gt_t1.json").read_text())
         rep = json.loads((t / "gt/rescore_report_t1.json").read_text())["pilot"]
@@ -116,10 +129,10 @@ class GtAuditTests(unittest.TestCase):
         self.assertEqual(ver["meta"]["rules_sha256"], __import__("hashlib").sha256(b"test rules").hexdigest())
         g, s = rep["goc"]["locked_tau"], rep["sua"]["locked_tau"]
         self.assertEqual(g["workload_reduction_pct"], s["workload_reduction_pct"])   # partition is GT-free
-        self.assertEqual(g["workload_reduction_pct"], 58.88)                          # reproduces official PILOT
-        self.assertAlmostEqual(rep["goc"]["spot_check_5pct"]["ci95_upper_errors_per_100_gt"], 49.3314, places=3)
+        self.assertEqual(g["workload_reduction_pct"], round(100 * (6500 - 2653) / 6500, 2))
+        self.assertAlmostEqual(rep["goc"]["spot_check_5pct"]["ci95_upper_errors_per_100_gt"], 43.14704, places=3)
         # every changed GT box now equals the model box / class
-        cache = {it["rel_path"]: it for it in load_cache(REPO, "pilot")}
+        cache = {it["rel_path"]: it for it in load_cache(self.repo, "pilot")}
         for r in final:
             if r["final"] == "model_dung" and r["gt_idx"] != "":
                 p = cache[r["rel_path"]]["preds"][int(r["pred_idx"])]

@@ -1,0 +1,6 @@
+*.pdf binary
+*.docx binary
+*.pt binary
+*.zip binary
+*.ipynb text eol=lf
+*.sh text eol=lf

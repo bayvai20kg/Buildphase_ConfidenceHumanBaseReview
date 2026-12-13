@@ -78,6 +78,13 @@ def platt(conf, T, b):
 
 
 def load_policy(repo):
+    path = Path(repo) / "results/calib/calibration_summary_platt.json"
+    if path.is_file():
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        if "risk_model" in summary:
+            return dict(T=summary["platt_T_star"], b=summary["platt_b_star"],
+                        tau=summary["locked_operating_point"]["tau_risk_star_policy_c"],
+                        cutoffs=summary["cutoffs_final_from_calib"], risk_model=summary["risk_model"])
     cfg = json.loads((Path(repo) / "results/calib/review_policy_config.json").read_text(encoding="utf-8"))
     cal = cfg["calibration"]
     return dict(T=cal["T_star"], b=cal["b_star"],
