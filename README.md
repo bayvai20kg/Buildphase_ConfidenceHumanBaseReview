@@ -8,6 +8,31 @@ Nếu chỉ có thời gian mở khoảng 40% số ảnh, nhóm nên kiểm tra 
 
 Trên **PILOT-BDD**, nhóm mở 2.653/6.500 ảnh (40,82%) và đưa 43.273/70.558 lỗi (61,33%) vào hàng đợi. Sau khi kiểm mẫu thêm 192 ảnh, số ảnh cần mở giảm **56,23%** so với rà toàn bộ. Phần tự chấp nhận còn **41,35 lỗi/100 GT**, cao hơn mục tiêu 3. Nhóm dùng điểm C để ưu tiên công việc và tiếp tục kiểm soát chất lượng nhãn.
 
+## Workflow của nhóm
+
+```mermaid
+flowchart TD
+    A["Ảnh và trọng số YOLO11l Stage 5"] --> B["Dự đoán box, lớp và confidence trên từng ảnh"]
+    B --> C["CALIB · Học điểm C và khóa ngưỡng trên BDD100K"]
+    C --> D["EVAL · Đánh giá trên BDD100K và KITTI"]
+    C --> E["PILOT-BDD · Chấm điểm 6.500 ảnh"]
+    E --> F["C ≥ 11,59535 · Đưa 2.653 ảnh vào hàng đợi"]
+    E --> G["C < 11,59535 · Tự chấp nhận 3.847 ảnh"]
+    G --> H["C1 · Kiểm mẫu 192 ảnh để quyết định giữ hay siết ngưỡng"]
+    D --> J["Báo cáo, memo và decision log"]
+    F --> J
+    H --> J
+    K["CVAT · Gán từ đầu và rà nhãn gợi ý trên cùng 150 ảnh"] --> J
+```
+
+| Bước | Nhóm thực hiện | Đầu ra để đối chiếu |
+| --- | --- | --- |
+| **1. Chuẩn bị dữ liệu và nhãn gợi ý** | Gắn dataset Kaggle của nhóm. Dùng YOLO11l Stage 5 session 4 ở 1.280 px, FP32, dự đoán trên toàn ảnh. Lưu các box có confidence từ 0,10 để tính đặc trưng rủi ro. | Ảnh, nhãn tham chiếu (GT) và dự đoán theo từng tập. [Cấu trúc dữ liệu](dataset/README.md) · [Notebook chạy toàn bộ](kaggle/M29_Run_All.ipynb) |
+| **2. Học và khóa chính sách trên CALIB** | Trên 4.000 ảnh BDD100K, ghép các box có confidence từ 0,25 với GT theo quy tắc 1–1. Hiệu chỉnh confidence bằng Platt. Dùng số lỗi sai lớp, lệch vị trí, thừa và bỏ sót để học điểm C dự báo tổng lỗi trên mỗi ảnh. Chọn phân vị 60% của C để đưa 1.600 ảnh vào hàng đợi. | Hệ số và ngưỡng trong `calibration_summary_platt.json` của [ZIP CALIB](results/stage5_session4_calib_results.zip). |
+| **3. Đánh giá trên EVAL** | Áp dụng chính sách đã khóa. Trên BDD100K, đo số ảnh phải mở, tỷ lệ lỗi trong hàng đợi và lỗi còn lại ở nhánh tự chấp nhận. So các cách xếp hạng khi được mở cùng số ảnh. Trên KITTI, đánh giá khả năng chuyển miền với năm lớp chung. | `eval_final_report.json` trong [ZIP EVAL](results/stage5_session4_eval_gt_goc_results.zip). |
+| **4. Lập hàng đợi PILOT và kiểm mẫu** | Trên BDD100K, dùng ngưỡng trong sơ đồ. Trên KITTI, lấy 600/1.500 ảnh có C cao nhất. Khi rà một ảnh, người duyệt đọc cờ rủi ro, xóa box thừa, sửa lớp và vị trí, thêm vật thể bị sót rồi kiểm lại toàn ảnh. Với nhánh tự chấp nhận BDD, dùng mẫu 192 ảnh để đối chiếu với trần C1. | `review_queue_pilot.json` trong [ZIP PILOT](results/stage5_session4_pilot_gt_goc_results.zip) · [Hướng dẫn rà ảnh](workflow/review_guideline.md) · [Quyết định C1](docs/M29_C1_Stage5.json) |
+| **5. Đo trên CVAT và chốt báo cáo** | Bấm giờ hai lượt trên cùng 150 ảnh, một lượt gán từ đầu và một lượt rà nhãn Stage 5. Ghi thêm lô kiểm mẫu CVAT hoàn thành 147 ảnh. Tổng hợp số giây và thao tác theo job, đối chiếu nhãn sau mỗi lượt với cùng GT. | [Số đo của chín job](results/cvat_timing.csv) · [Phân công và worklog](WORKLOG.md) · [Quyết định D26–D28](docs/decision_log.md) |
+
 ## Thành viên và công việc
 
 | Thành viên | Mã học viên | Phụ trách |
@@ -22,7 +47,7 @@ Xem [nhật ký công việc](WORKLOG.md) để đối chiếu từng mốc vớ
 
 ## Kết quả chính
 
-Nhóm hiệu chỉnh confidence bằng Platt và học điểm C trên CALIB. Phân vị 60% của C trên 4.000 ảnh là **11,59535**. Nhóm giữ nguyên ngưỡng này khi chuyển sang EVAL và PILOT. Bảng dưới chỉ tính BDD100K. GT là các vật thể trong nhãn tham chiếu.
+Bảng dưới đối chiếu ba tập BDD100K tại cùng ngưỡng đã khóa trên CALIB.
 
 | Chỉ số trên BDD100K | CALIB | EVAL | PILOT |
 | --- | ---: | ---: | ---: |
