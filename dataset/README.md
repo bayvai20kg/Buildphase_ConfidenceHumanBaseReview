@@ -1,6 +1,8 @@
 # Dữ liệu của dự án
 
-Các tệp ảnh và nhãn giữ nguyên đường dẫn dùng trong dự án.
+[M29 Group 57 – Stage 5 Session 4 trên Kaggle](https://www.kaggle.com/datasets/khangvu0510/m29-group-57-stage-5-session-4) chứa 20.000 ảnh CALIB, EVAL, PILOT, ba tệp nhãn JSON và `weights/best.pt`. Dataset ở chế độ riêng tư. Tài khoản được cấp quyền có thể dùng [notebook đánh giá](../kaggle/M29_Run_All.ipynb) theo [hướng dẫn Kaggle](../kaggle/README.md).
+
+GitHub lưu nhãn của ba tập đánh giá trong các thư mục dưới đây. Khi chạy cục bộ, đặt ảnh theo các đường dẫn tương ứng trong `dataset/`. Hai dòng đầu mô tả dữ liệu huấn luyện và validation lưu riêng trên máy.
 
 | Tập | Số ảnh | Nhãn |
 | --- | ---: | --- |

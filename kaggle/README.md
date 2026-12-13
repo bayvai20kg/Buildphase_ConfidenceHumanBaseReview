@@ -1,7 +1,7 @@
 # M29 trên Kaggle
 
-1. Tạo một Dataset riêng tư từ **M29_GT_goc.zip**. Gói này chứa trọng số YOLO11l và 20.000 ảnh kèm nhãn. Giữ nguyên cấu trúc thư mục.
-2. Nhập **M29_Run_All.ipynb** vào Kaggle và gắn Dataset đó. Chọn GPU, bật Internet nếu cần cài Ultralytics 8.4.210 rồi chạy **Run All**.
+1. Đăng nhập bằng tài khoản được cấp quyền và mở [M29 Group 57 – Stage 5 Session 4](https://www.kaggle.com/datasets/khangvu0510/m29-group-57-stage-5-session-4). Dataset riêng tư này chứa trọng số YOLO11l và 20.000 ảnh kèm nhãn.
+2. Nhập [M29_Run_All.ipynb](M29_Run_All.ipynb) vào Kaggle. Chọn **Add Input** để gắn dataset của nhóm. Chọn GPU, bật Internet nếu cần cài Ultralytics 8.4.210 rồi chạy **Run All**.
 3. Kiểm tra bước đầu hiển thị CALIB 4.000, EVAL 8.000 và PILOT 8.000 ảnh. Notebook tự dùng kết quả CALIB cho hai tập còn lại.
 4. Lưu kết quả và tải ba tệp ZIP từ thư mục /kaggle/working.
 
@@ -15,7 +15,7 @@ Cấu hình dùng YOLO11l Stage 5 session 4 ở 1.280 px, FP32, batch 4. Khi c�
 
 ## So sánh Hybrid SAHI với YOLO toàn ảnh
 
-Dùng `M29_Hybrid_SAHI_Run_All.ipynb` với cùng Dataset `M29_GT_goc.zip`. Chạy một notebook này là đủ để có cả hai kết quả. Bật GPU và Internet để cài SAHI 0.14.2 và Ultralytics 8.4.210 nếu thiếu.
+Dùng [M29_Hybrid_SAHI_Run_All.ipynb](M29_Hybrid_SAHI_Run_All.ipynb) với cùng dataset của nhóm. Chạy một notebook này là đủ để có cả hai kết quả. Bật GPU và Internet để cài SAHI 0.14.2 và Ultralytics 8.4.210 nếu thiếu.
 
 1. CALIB gồm 4.000 ảnh. Chọn ngưỡng riêng cho các box bổ sung, hiệu chỉnh Platt và tính điểm C riêng cho mỗi phương án.
 2. EVAL và PILOT mỗi tập 8.000 ảnh. Giữ nguyên các tham số đã chọn. BDD100K và KITTI có kết quả riêng.
