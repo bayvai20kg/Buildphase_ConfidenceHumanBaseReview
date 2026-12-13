@@ -2,7 +2,7 @@
 
 **Nhóm 57 · Build Phase · YOLO11l Stage 5, session 4**
 
-[Báo cáo PDF](docs/M29_Bao_cao_Stage5_Nhom57_CVAT.pdf) · [Bản Word](docs/M29_Bao_cao_Stage5_Nhom57.docx) · [Memo mục tiêu](docs/M29_Memo_muc_tieu_v5_CVAT.pdf) · [Decision log](docs/M29_Decision_log_Stage5_CVAT.pdf) · [Worklog](WORKLOG.md) · [Dataset Kaggle](https://www.kaggle.com/datasets/khangvu0510/m29-group-57-stage-5-session-4)
+[Báo cáo PDF](docs/M29_Bao_cao_Stage5_Nhom57_CVAT.pdf) · [Slide PowerPoint](docs/M29_Slide_Stage5_Nhom57.pptx) · [Bản Word](docs/M29_Bao_cao_Stage5_Nhom57.docx) · [Memo mục tiêu](docs/M29_Memo_muc_tieu_v5_CVAT.pdf) · [Decision log](docs/M29_Decision_log_Stage5_CVAT.pdf) · [Worklog](WORKLOG.md) · [Dataset Kaggle](https://www.kaggle.com/datasets/khangvu0510/m29-group-57-stage-5-session-4)
 
 Nếu chỉ có thời gian mở khoảng 40% số ảnh, nhóm nên kiểm tra những ảnh nào trước? M29 dùng dự đoán của YOLO11l để ước tính số lỗi trên từng ảnh. Ảnh có điểm rủi ro C cao được đưa vào hàng đợi để người duyệt kiểm tra.
 
