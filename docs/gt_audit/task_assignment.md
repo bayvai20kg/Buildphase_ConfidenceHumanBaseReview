@@ -1,8 +1,5 @@
 # Tin nhắn giao việc: audit GT PILOT (dán vào nhóm)
 
-> Bản đề xuất. Hạn đã ước theo khối lượng thật của từng task (giờ Việt Nam), chừa 1 ngày dự phòng trước hạn nộp 13/12.
-
----
 
 Làm audit GT cho PILOT theo hướng "máy khoanh vùng, người chốt". Script đã viết và test xong, nằm trong repo: code ở `scripts/gt_audit/`, tài liệu ở `docs/gt_audit/` (đọc `docs/gt_audit/README.md`). Máy đã lọc sẵn: top 10% ảnh nghi vấn PILOT + ảnh đối chứng trộn ngẫu nhiên = **715 ảnh, 1.459 box cần bấm quyết định**, chia làm 3 task. Mô phỏng cho thấy kể cả GT sai nhiều thì O1, O2 gần như không đổi, nên việc này để **đo và báo cáo cho chắc**, không phải để chữa số.
 
@@ -14,7 +11,7 @@ Làm audit GT cho PILOT theo hướng "máy khoanh vùng, người chốt". Scri
 | 2 | Chạy `export_cvat build` + `stage` (chép ảnh BDD), tạo 6 task CVAT, giao việc | Phú | 1,5–2 giờ | **Thứ 3 08/12, 20:00** |
 | 3 | Chấm Task A (task_01_A, task_02_A, task_03_A) | Dũng | 4–4,5 giờ | **Thứ 5 10/12, 12:00** |
 | 4 | Chấm Task B (task_01_B, task_02_B, task_03_B) | Giáp | 4–4,5 giờ | **Thứ 5 10/12, 12:00** |
-| 5 | Gộp A và B, đo đồng thuận, tạo task phân xử | Phú | 30–45 phút | **Thứ 5 10/12, 18:00** |
+| 5 | Gộp A và B, đo đồng thuận, tạo task phân xử | Phú | 1 giờ | **Thứ 5 10/12, 18:00** |
 | 6 | Phân xử các box A và B bất đồng | Khang | 1–1,5 giờ | **Thứ 6 11/12, 12:00** |
 | 7 | Chạy lệnh áp quyết định + chạy lại metric, gửi báo cáo | Phú | 30 phút | **Thứ 6 11/12, 18:00** |
 | 8 | Dự phòng; đưa 2 cột GT gốc / GT sửa vào báo cáo | Chi + Khang | | Thứ 7 12/12 |
